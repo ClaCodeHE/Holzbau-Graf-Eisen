@@ -1,0 +1,64 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Plus } from "lucide-react";
+import { AppContext, type UploadPreset } from "./lib/appContext";
+import { useRoute } from "./lib/router";
+import { UNCATEGORIZED_ID } from "./config";
+import { Home } from "./screens/Home";
+import { CustomerScreen } from "./screens/CustomerScreen";
+import { JobScreen } from "./screens/JobScreen";
+import { CategoryScreen } from "./screens/CategoryScreen";
+import { UploadFlow } from "./components/UploadFlow";
+
+export default function App() {
+  const route = useRoute();
+  const [version, setVersion] = useState(0);
+  const [upload, setUpload] = useState<{ preset?: UploadPreset } | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  const refresh = useCallback(() => setVersion((v) => v + 1), []);
+  const toast = useCallback((m: string) => setToastMsg(m), []);
+  const openUpload = useCallback((preset?: UploadPreset) => setUpload({ preset }), []);
+
+  useEffect(() => {
+    if (!toastMsg) return;
+    const t = setTimeout(() => setToastMsg(null), 3500);
+    return () => clearTimeout(t);
+  }, [toastMsg]);
+
+  const ctx = useMemo(() => ({ version, refresh, toast, openUpload }), [version, refresh, toast, openUpload]);
+
+  // Der Plus-Knopf schlägt den Auftrag vor, in dem man gerade ist
+  const fabPreset: UploadPreset | undefined =
+    route.name === "job"
+      ? { customer: route.customer, job: route.job }
+      : route.name === "category"
+        ? { customer: route.customer, job: route.job, categoryId: route.category === UNCATEGORIZED_ID ? undefined : route.category }
+        : undefined;
+
+  return (
+    <AppContext.Provider value={ctx}>
+      <div className="mx-auto min-h-dvh max-w-2xl">
+        {route.name === "home" && <Home />}
+        {route.name === "customer" && <CustomerScreen key={route.customer} customer={route.customer} showList={route.showList} />}
+        {route.name === "job" && <JobScreen customer={route.customer} job={route.job} />}
+        {route.name === "category" && <CategoryScreen customer={route.customer} job={route.job} category={route.category} />}
+      </div>
+
+      <button
+        onClick={() => openUpload(fabPreset)}
+        aria-label="Foto oder Datei hinzufügen"
+        className="press fixed right-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 grid size-20 place-items-center rounded-[1.75rem] bg-brand-600 text-white shadow-2xl shadow-brand-700/40 hover:bg-brand-700 sm:right-[max(1.5rem,calc(50vw-21rem))]"
+      >
+        <Plus className="size-11" strokeWidth={2.75} />
+      </button>
+
+      {upload && <UploadFlow preset={upload.preset} onClose={() => setUpload(null)} />}
+
+      {toastMsg && (
+        <div className="animate-fade-in fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[60] flex justify-center px-4">
+          <div className="max-w-md rounded-2xl bg-wood-900 px-5 py-3 font-semibold text-white shadow-xl">{toastMsg}</div>
+        </div>
+      )}
+    </AppContext.Provider>
+  );
+}
