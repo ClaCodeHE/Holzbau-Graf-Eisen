@@ -15,6 +15,14 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
+function write(key: string, value: unknown) {
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    /* Speicher nicht verfügbar (z. B. privater Modus) – dann ohne Merken */
+  }
+}
+
 function same(a: JobRef, b: JobRef) {
   return a.customer === b.customer && a.job === b.job;
 }
@@ -26,7 +34,7 @@ export function getRecentJobs(): Stored[] {
 export function touchRecentJob(ref: JobRef) {
   const list = getRecentJobs().filter((r) => !same(r, ref));
   list.unshift({ customer: ref.customer, job: ref.job, at: Date.now() });
-  localStorage.setItem(RECENT_KEY, JSON.stringify(list.slice(0, 12)));
+  write(RECENT_KEY, list.slice(0, 12));
 }
 
 export function getLastUpload(): (JobRef & { categoryId: string }) | null {
@@ -34,6 +42,6 @@ export function getLastUpload(): (JobRef & { categoryId: string }) | null {
 }
 
 export function setLastUpload(target: JobRef & { categoryId: string }) {
-  localStorage.setItem(LAST_UPLOAD_KEY, JSON.stringify(target));
+  write(LAST_UPLOAD_KEY, target);
   touchRecentJob(target);
 }
