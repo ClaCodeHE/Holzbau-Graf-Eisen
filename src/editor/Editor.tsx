@@ -54,7 +54,6 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
   const textElRef = useRef<HTMLDivElement | null>(null);
   const selBarRef = useRef<HTMLDivElement>(null);
   const dimInputRef = useRef<HTMLInputElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
 
   const [, setTick] = useState(0);
   const bump = useCallback(() => setTick((t) => t + 1), []);
@@ -1280,7 +1279,7 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
           settings={st.settings}
           mode={mode}
           onTool={setTool}
-          onImage={() => fileRef.current?.click()}
+          onImage={(f) => void insertImage(f)}
           onPages={() => {
             finishEditing();
             st.sheet = "pages";
@@ -1370,17 +1369,6 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
         )}
       </div>
 
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        hidden
-        onChange={(e) => {
-          const f = e.target.files?.[0];
-          e.target.value = "";
-          if (f) void insertImage(f);
-        }}
-      />
 
       {st.dim && (
         <DimensionPrompt

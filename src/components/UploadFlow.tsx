@@ -12,6 +12,7 @@ import { formatSize, plural } from "../lib/format";
 import type { JobRef } from "../lib/types";
 import { JobPicker } from "./JobPicker";
 import { PrimaryButton, SecondaryButton, Sheet } from "./ui";
+import { FilePick } from "./FilePick";
 
 type Picked = { id: string; file: File; preview?: string };
 type Status = { state: "waiting" | "uploading" | "done" | "error"; progress: number; savedName?: string; error?: string };
@@ -35,9 +36,6 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   const [conflicts, setConflicts] = useState<string[] | null>(null);
   const [conflictMode, setConflictMode] = useState<ConflictMode>("rename");
 
-  const cameraRef = useRef<HTMLInputElement>(null);
-  const galleryRef = useRef<HTMLInputElement>(null);
-  const filesRef = useRef<HTMLInputElement>(null);
 
   // Vorschaubilder wieder freigeben, wenn das Fenster geschlossen wird
   const itemsRef = useRef(items);
@@ -65,9 +63,9 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
     };
   }, [target, categoryId]);
 
-  function addFiles(list: FileList | null) {
-    if (!list || list.length === 0) return;
-    const added: Picked[] = Array.from(list).map((file) => ({
+  function addFiles(list: File[]) {
+    if (list.length === 0) return;
+    const added: Picked[] = list.map((file) => ({
       id: `p${++pickId}`,
       file,
       preview: isPhoto(file) ? URL.createObjectURL(file) : undefined,
@@ -161,13 +159,6 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   const noun = allPhotos ? ["Foto", "Fotos"] : ["Datei", "Dateien"];
   const cat = categoryId ? getCategory(categoryId) : undefined;
 
-  const inputs = (
-    <>
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-      <input ref={galleryRef} type="file" accept="image/*" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-      <input ref={filesRef} type="file" multiple hidden onChange={(e) => { addFiles(e.target.files); e.target.value = ""; }} />
-    </>
-  );
 
   // ---------- 1. Kunde und Auftrag wählen ----------
   if (phase === "target") {
@@ -188,13 +179,12 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   // ---------- 2. Quelle wählen ----------
   if (phase === "choose") {
     const sources = [
-      { label: "Foto machen", sub: "Kamera öffnen", icon: Camera, ref: cameraRef, cls: "bg-brand-600 text-white shadow-lg shadow-brand-600/30", iconCls: "bg-white/20" },
-      { label: "Aus der Galerie", sub: "Mehrere Fotos auf einmal", icon: Images, ref: galleryRef, cls: "bg-white", iconCls: "bg-sky-100 text-sky-600" },
-      { label: "Datei wählen", sub: "PDF, E-Mail, Dokument …", icon: FileUp, ref: filesRef, cls: "bg-white", iconCls: "bg-violet-100 text-violet-600" },
+      { label: "Foto machen", sub: "Kamera öffnen", icon: Camera, accept: "image/*", capture: "environment" as const, multiple: false, cls: "bg-brand-600 text-white shadow-lg shadow-brand-600/30", iconCls: "bg-white/20" },
+      { label: "Aus der Galerie", sub: "Mehrere Fotos auf einmal", icon: Images, accept: "image/*", capture: undefined, multiple: true, cls: "bg-white", iconCls: "bg-sky-100 text-sky-600" },
+      { label: "Datei wählen", sub: "PDF, E-Mail, Dokument …", icon: FileUp, accept: undefined, capture: undefined, multiple: true, cls: "bg-white", iconCls: "bg-violet-100 text-violet-600" },
     ];
     return (
       <Sheet title="Hinzufügen" onClose={onClose}>
-        {inputs}
         {target && (
           <button onClick={() => setPhase("target")} className="press mb-3 flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm">
             <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700">
@@ -209,7 +199,15 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
         )}
         <div className="flex flex-col gap-3 pb-2">
           {sources.map((s) => (
-            <button key={s.label} onClick={() => s.ref.current?.click()} className={`press flex min-h-20 items-center gap-4 rounded-3xl p-4 text-left shadow-sm ${s.cls}`}>
+            <FilePick
+              key={s.label}
+              accept={s.accept}
+              capture={s.capture}
+              multiple={s.multiple}
+              onFiles={addFiles}
+              label={s.label}
+              className={`press flex min-h-20 items-center gap-4 rounded-3xl p-4 text-left shadow-sm ${s.cls}`}
+            >
               <span className={`grid size-14 shrink-0 place-items-center rounded-2xl ${s.iconCls}`}>
                 <s.icon className="size-8" />
               </span>
@@ -217,7 +215,7 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
                 <span className="block text-xl font-extrabold">{s.label}</span>
                 <span className="opacity-75">{s.sub}</span>
               </span>
-            </button>
+            </FilePick>
           ))}
           <button
             onClick={() => {
@@ -243,7 +241,6 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   if (phase === "done") {
     return (
       <Sheet>
-        {inputs}
         <div className="flex flex-col items-center px-2 pt-6 pb-2 text-center">
           <div className="animate-pop grid size-28 place-items-center rounded-full bg-emerald-500 text-white shadow-xl shadow-emerald-500/30">
             <Check className="size-16" strokeWidth={3} />
@@ -321,15 +318,17 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
             );
           })}
           {!uploading && (
-            <button
-              onClick={() => (allPhotos ? cameraRef : filesRef).current?.click()}
+            <FilePick
+              accept={allPhotos ? "image/*" : undefined}
+              multiple
+              onFiles={addFiles}
+              label="Weitere hinzufügen"
               className="press grid size-24 shrink-0 place-items-center rounded-2xl border-2 border-dashed border-brand-300 text-brand-700"
-              aria-label="Weitere hinzufügen"
             >
               <span className="flex flex-col items-center text-sm font-bold">
                 <Plus className="size-7" /> mehr
               </span>
-            </button>
+            </FilePick>
           )}
         </div>
 

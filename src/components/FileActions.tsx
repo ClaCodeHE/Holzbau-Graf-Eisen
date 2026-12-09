@@ -2,9 +2,10 @@
  * "Bearbeiten"-Menü einer Datei: bearbeiten (hineinschreiben/zeichnen),
  * neue Version hochladen oder löschen. Löschen nur nach Rückfrage.
  */
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { ChevronRight, Loader2, RefreshCw, SquarePen, Trash2, TriangleAlert } from "lucide-react";
 import { NewVersionDialog } from "./NewVersionDialog";
+import { FilePick } from "./FilePick";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { isEditable } from "../editor/EditorHost";
@@ -18,7 +19,6 @@ export function FileActions({ file, isNote, onClose, onDone }: { file: FileItem;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // "Neue Version hochladen": erst Datei wählen, dann fragt der Dialog "ersetzen oder zusätzlich"
-  const inputRef = useRef<HTMLInputElement>(null);
   const [newFile, setNewFile] = useState<File | null>(null);
   const editable = isEditable(file);
   const isPdf = /\.pdf$/i.test(file.name);
@@ -126,19 +126,13 @@ export function FileActions({ file, isNote, onClose, onDone }: { file: FileItem;
           </span>
           {editable && <ChevronRight className="size-6 shrink-0" />}
         </button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept={file.isImage ? "image/*" : undefined}
-          hidden
-          onChange={(e) => {
-            const chosen = e.target.files?.[0];
-            if (chosen) setNewFile(chosen);
-            e.target.value = "";
-          }}
-        />
         {!isNote && (
-          <button type="button" onClick={() => inputRef.current?.click()} className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm">
+          <FilePick
+            accept={file.isImage ? "image/*" : undefined}
+            onFiles={(files) => files[0] && setNewFile(files[0])}
+            label="Neue Version hochladen"
+            className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm"
+          >
             <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-sky-100 text-sky-600">
               <RefreshCw className="size-8" />
             </span>
@@ -146,7 +140,7 @@ export function FileActions({ file, isNote, onClose, onDone }: { file: FileItem;
               <span className="block text-xl font-extrabold">Neue Version hochladen</span>
               <span className="text-stone-500">Geänderte Datei vom Handy oder PC wählen</span>
             </span>
-          </button>
+          </FilePick>
         )}
         <button type="button" onClick={() => setConfirm(true)} className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm">
           <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-red-100 text-red-600">

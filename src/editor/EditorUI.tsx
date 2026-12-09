@@ -1,5 +1,6 @@
 /** Leisten und kleine Fenster des Editors. */
 import { useState, type ReactNode } from "react";
+import { FilePick } from "../components/FilePick";
 import {
   AlignCenter, AlignLeft, AlignRight, ArrowUpRight, Baseline, Bold, Check, Circle, Copy, Eraser, Files, Highlighter, ImagePlus, Italic,
   LassoSelect, List, ListOrdered, Minus, Palette, Pen, Plus, Redo2, RulerDimensionLine, Shapes, Slash, Square, SquarePen, Strikethrough,
@@ -92,15 +93,15 @@ function toolColor(t: Tool, s: ToolSettings): string | undefined {
   return undefined;
 }
 
+const TOOL_BUTTON_CLS = "press relative flex h-14 min-w-[3.6rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[11px] font-bold";
+
 function ToolButton({ label, icon: Icon, active, color, onClick }: { label: string; icon: typeof Pen; active?: boolean; color?: string; onClick: () => void }) {
   return (
     <button
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`press relative flex h-14 min-w-[3.6rem] shrink-0 flex-col items-center justify-center gap-0.5 rounded-xl px-1.5 text-[11px] font-bold ${
-        active ? "bg-brand-100 text-brand-800 ring-2 ring-brand-500" : "text-stone-600 hover:bg-stone-100"
-      }`}
+      className={`${TOOL_BUTTON_CLS} ${active ? "bg-brand-100 text-brand-800 ring-2 ring-brand-500" : "text-stone-600 hover:bg-stone-100"}`}
     >
       <Icon className="size-6" strokeWidth={2.2} />
       {label}
@@ -109,14 +110,17 @@ function ToolButton({ label, icon: Icon, active, color, onClick }: { label: stri
   );
 }
 
-export function ToolBar(p: { tool: Tool; settings: ToolSettings; mode: EditorMode; onTool: (t: Tool) => void; onImage: () => void; onPages: () => void }) {
+export function ToolBar(p: { tool: Tool; settings: ToolSettings; mode: EditorMode; onTool: (t: Tool) => void; onImage: (file: File) => void; onPages: () => void }) {
   return (
     <div className="no-scrollbar flex gap-1 overflow-x-auto px-2 pb-1.5" style={{ touchAction: "pan-x" }}>
       {TOOLS.map((t) => (
         <ToolButton key={t.id} label={t.label} icon={t.icon} active={p.tool === t.id} color={toolColor(t.id, p.settings)} onClick={() => p.onTool(t.id)} />
       ))}
       <span className="mx-1 my-2 w-px shrink-0 bg-stone-200" />
-      <ToolButton label="Bild" icon={ImagePlus} onClick={p.onImage} />
+      <FilePick accept="image/*" label="Bild einfügen" onFiles={(files) => p.onImage(files[0])} className={TOOL_BUTTON_CLS + " text-stone-600 hover:bg-stone-100"}>
+        <ImagePlus className="size-6" strokeWidth={2.2} />
+        Bild
+      </FilePick>
       {p.mode === "note" && <ToolButton label="Seiten" icon={Files} onClick={p.onPages} />}
     </div>
   );
