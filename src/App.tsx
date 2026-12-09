@@ -8,16 +8,22 @@ import { CustomerScreen } from "./screens/CustomerScreen";
 import { JobScreen } from "./screens/JobScreen";
 import { CategoryScreen } from "./screens/CategoryScreen";
 import { UploadFlow } from "./components/UploadFlow";
+import { EditorHost, type EditRequest } from "./editor/EditorHost";
+import type { FileItem, JobRef } from "./lib/types";
 
 export default function App() {
   const route = useRoute();
   const [version, setVersion] = useState(0);
   const [upload, setUpload] = useState<{ preset?: UploadPreset } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [edit, setEdit] = useState<(EditRequest & { n: number }) | null>(null);
 
   const refresh = useCallback(() => setVersion((v) => v + 1), []);
   const toast = useCallback((m: string) => setToastMsg(m), []);
   const openUpload = useCallback((preset?: UploadPreset) => setUpload({ preset }), []);
+  const editFile = useCallback((file: FileItem) => setEdit({ kind: "file", file, n: Date.now() }), []);
+  // Kein automatischer Vorschlag: ohne Auftrag wird er beim Speichern gewählt
+  const newNote = useCallback((target?: JobRef | null) => setEdit({ kind: "newNote", target: target ?? null, n: Date.now() }), []);
 
   useEffect(() => {
     if (!toastMsg) return;
@@ -25,7 +31,7 @@ export default function App() {
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  const ctx = useMemo(() => ({ version, refresh, toast, openUpload }), [version, refresh, toast, openUpload]);
+  const ctx = useMemo(() => ({ version, refresh, toast, openUpload, editFile, newNote }), [version, refresh, toast, openUpload, editFile, newNote]);
 
   // Der Plus-Knopf schlägt den Auftrag vor, in dem man gerade ist
   const fabPreset: UploadPreset | undefined =
@@ -55,6 +61,8 @@ export default function App() {
       </button>
 
       {upload && <UploadFlow preset={upload.preset} onClose={() => setUpload(null)} />}
+
+      {edit && <EditorHost key={edit.n} request={edit} onDone={() => setEdit(null)} />}
 
       {toastMsg && (
         <div className="animate-fade-in fixed inset-x-0 top-[max(1rem,env(safe-area-inset-top))] z-[60] flex justify-center px-4">

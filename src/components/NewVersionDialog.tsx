@@ -35,7 +35,10 @@ export function NewVersionDialog({ existing, file, onClose }: { existing: FileIt
     setError(null);
     setProgress(0);
     try {
-      const saved = await dataSource.uploadNewVersion(existing, file, mode, setProgress);
+      const saved =
+        mode === "replace"
+          ? await dataSource.replaceFile(existing, file, setProgress)
+          : await dataSource.uploadNextTo(existing, file, existing.name, setProgress);
       refresh();
       toast(mode === "replace" ? `„${saved.name}" ersetzt` : `Als „${saved.name}" gespeichert`);
       onClose();

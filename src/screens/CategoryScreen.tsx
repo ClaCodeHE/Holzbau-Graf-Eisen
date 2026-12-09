@@ -1,9 +1,9 @@
-import { FolderOpen } from "lucide-react";
+import { FolderOpen, NotebookPen, Plus } from "lucide-react";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
 import { navigate } from "../lib/router";
-import { UNCATEGORIZED_ID, UNCATEGORIZED_LABEL, getCategory } from "../config";
+import { NOTES_CATEGORY_ID, UNCATEGORIZED_ID, UNCATEGORIZED_LABEL, getCategory } from "../config";
 import { FileBrowser } from "../components/FileViews";
 import { Empty, ErrorBox, Header, Loading, PrimaryButton } from "../components/ui";
 import { openFile } from "./openFile";
@@ -12,8 +12,9 @@ import type { FileItem } from "../lib/types";
 type Content = { kind: "category"; files: FileItem[] } | { kind: "loose"; job: FileItem[]; customer: FileItem[] };
 
 export function CategoryScreen({ customer, job, category }: { customer: string; job: string; category: string }) {
-  const { version, toast, openUpload } = useApp();
+  const { version, toast, openUpload, editFile, newNote } = useApp();
   const isLoose = category === UNCATEGORIZED_ID;
+  const isNotes = category === NOTES_CATEGORY_ID;
   const cat = getCategory(category);
 
   const { data, error, loading } = useAsync<Content>(async () => {
@@ -27,6 +28,13 @@ export function CategoryScreen({ customer, job, category }: { customer: string; 
 
   const Icon = cat?.icon ?? FolderOpen;
   const open = (f: FileItem) => openFile(f, toast);
+  // Im Notizen-Ordner öffnet Antippen die Notiz im Editor
+  const openNote = (f: FileItem) => (/\.pdf$/i.test(f.name) ? editFile(f) : open(f));
+  const newNoteButton = (
+    <PrimaryButton className="w-full" onClick={() => newNote({ customer, job })}>
+      <Plus className="size-6" /> Neue Notiz
+    </PrimaryButton>
+  );
 
   return (
     <div>
@@ -39,7 +47,23 @@ export function CategoryScreen({ customer, job, category }: { customer: string; 
         {loading && !data && <Loading />}
         {error && <ErrorBox message={error} />}
 
+        {data?.kind === "category" && isNotes && (
+          <>
+            <div className="mb-5">{newNoteButton}</div>
+            {data.files.length > 0 ? (
+              <FileBrowser files={data.files} onOpenOther={openNote} isNote />
+            ) : (
+              <Empty
+                icon={<NotebookPen className={`size-9 ${cat?.iconColor ?? ""}`} />}
+                title="Noch keine Notizen"
+                text="Schreiben, zeichnen, Fotos einfügen und Maße eintragen. Gespeichert wird als PDF, die sich am PC normal öffnen lässt."
+              />
+            )}
+          </>
+        )}
+
         {data?.kind === "category" &&
+          !isNotes &&
           (data.files.length > 0 ? (
             <FileBrowser files={data.files} onOpenOther={open} />
           ) : (

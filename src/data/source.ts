@@ -4,11 +4,19 @@
  * Umsetzung dazu, die dasselbe mit Microsoft Graph (OneDrive) macht.
  * Die Oberfläche merkt davon nichts.
  *
- * Wichtig: Es gibt bewusst KEINE Funktion zum Löschen oder Verschieben.
+ * Regeln:
+ * - Verschieben gibt es nicht.
+ * - Löschen nur einzelner Dateien und nur nach Rückfrage in der Oberfläche.
+ *   OneDrive legt gelöschte Dateien in den Papierkorb (wiederherstellbar).
+ * - Überschrieben wird nur, wenn der Nutzer ausdrücklich "Original ersetzen" wählt
+ *   (nach dem Bearbeiten, bei "Neue Version" oder bei gleichem Dateinamen).
+ *   OneDrive hebt die ältere Fassung im Versionsverlauf auf.
+ * - Notizen der App werden beim Speichern aktualisiert (ebenfalls mit Versionsverlauf).
  */
 import type { Customer, CustomerDetail, FileItem, JobDetail, UploadTarget } from "../lib/types";
 import { mockSource } from "./mockSource";
 
+export type Progress = (fraction: number) => void;
 export type ConflictMode = "rename" | "replace";
 
 export interface DataSource {
@@ -28,24 +36,15 @@ export interface DataSource {
    * - "rename" (Standard): OneDrive hängt eine Nummer an, nichts wird überschrieben.
    * - "replace": nur wenn der Nutzer ausdrücklich "Alte Datei ersetzen" gewählt hat.
    */
-  uploadFile(
-    target: UploadTarget,
-    file: File,
-    fileName: string,
-    onProgress: (fraction: number) => void,
-    conflict?: ConflictMode,
-  ): Promise<FileItem>;
-  /**
-   * Neue Version einer vorhandenen Datei: ersetzt ihren Inhalt ("replace")
-   * oder legt sie als weitere Datei daneben ("copy").
-   * OneDrive bewahrt beim Ersetzen die alte Version im Versionsverlauf auf.
-   */
-  uploadNewVersion(
-    existing: FileItem,
-    file: File,
-    mode: "replace" | "copy",
-    onProgress: (fraction: number) => void,
-  ): Promise<FileItem>;
+  uploadFile(target: UploadTarget, file: File, fileName: string, onProgress: Progress, conflict?: ConflictMode): Promise<FileItem>;
+  /** Holt den Inhalt einer Datei (zum Bearbeiten). */
+  getFileContent(file: FileItem): Promise<Blob>;
+  /** Speichert eine neue Datei im selben Ordner wie `original`. Gleicher Name → wird umbenannt. */
+  uploadNextTo(original: FileItem, content: Blob, fileName: string, onProgress: Progress): Promise<FileItem>;
+  /** Ersetzt den Inhalt einer Datei (Name und Ort bleiben). Nur nach ausdrücklicher Wahl des Nutzers. */
+  replaceFile(file: FileItem, content: Blob, onProgress: Progress): Promise<FileItem>;
+  /** Löscht eine einzelne Datei (OneDrive: in den Papierkorb). */
+  deleteFile(file: FileItem): Promise<void>;
 }
 
 export const dataSource: DataSource = mockSource;

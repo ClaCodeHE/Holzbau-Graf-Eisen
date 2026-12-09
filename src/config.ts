@@ -8,7 +8,7 @@
  * - icon:   Symbol aus https://lucide.dev/icons
  * - tile / iconColor: Farben der Kachel (Tailwind-Klassen)
  */
-import { Camera, Mail, Receipt, FileSignature, DraftingCompass, Folder, type LucideIcon } from "lucide-react";
+import { Camera, Mail, Receipt, FileSignature, DraftingCompass, Folder, NotebookPen, type LucideIcon } from "lucide-react";
 
 export type Category = {
   id: string;
@@ -21,6 +21,7 @@ export type Category = {
 
 export const CATEGORIES: Category[] = [
   { id: "bilder", label: "Bilder", folder: "Bilder", icon: Camera, tile: "bg-sky-100", iconColor: "text-sky-600" },
+  { id: "notizen", label: "Notizen", folder: "Notizen", icon: NotebookPen, tile: "bg-lime-100", iconColor: "text-lime-700" },
   { id: "emails", label: "E-Mails", folder: "E-Mails", icon: Mail, tile: "bg-violet-100", iconColor: "text-violet-600" },
   { id: "rechnungen", label: "Rechnungen", folder: "Rechnungen", icon: Receipt, tile: "bg-emerald-100", iconColor: "text-emerald-600" },
   { id: "angebote", label: "Angebote", folder: "Angebote", icon: FileSignature, tile: "bg-amber-100", iconColor: "text-amber-600" },
@@ -30,6 +31,9 @@ export const CATEGORIES: Category[] = [
 
 /** Kategorie, die beim Hochladen von Fotos automatisch vorgeschlagen wird. */
 export const PHOTO_CATEGORY_ID = "bilder";
+
+/** Kategorie, in der Notizen gespeichert werden (als PDF, das die App wieder öffnen kann). */
+export const NOTES_CATEGORY_ID = "notizen";
 
 /** Interne ID für Dateien, die direkt im Kunden- oder Auftragsordner liegen. */
 export const UNCATEGORIZED_ID = "ohne";

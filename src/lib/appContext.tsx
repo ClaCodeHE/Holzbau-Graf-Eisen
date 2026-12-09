@@ -1,5 +1,5 @@
 import { createContext, useContext } from "react";
-import type { JobRef } from "./types";
+import type { FileItem, JobRef } from "./types";
 
 export type UploadPreset = Partial<JobRef> & { categoryId?: string };
 
@@ -9,6 +9,10 @@ export type AppContextValue = {
   refresh: () => void;
   openUpload: (preset?: UploadPreset) => void;
   toast: (message: string) => void;
+  /** Datei im Editor öffnen (Foto/PDF beschriften, Notiz weiterschreiben). */
+  editFile: (file: FileItem) => void;
+  /** Neue Notiz anfangen (Auftrag wird vorgeschlagen, falls bekannt). */
+  newNote: (target?: JobRef | null) => void;
 };
 
 export const AppContext = createContext<AppContextValue | null>(null);

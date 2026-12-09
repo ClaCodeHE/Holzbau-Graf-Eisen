@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, Camera, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText,
+  AlertCircle, Camera, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText, NotebookPen,
 } from "lucide-react";
 import { CATEGORIES, PHOTO_CATEGORY_ID, getCategory } from "../config";
 import { dataSource, type ConflictMode } from "../data/source";
@@ -20,7 +20,7 @@ type Phase = "target" | "choose" | "review" | "uploading" | "done";
 let pickId = 0;
 
 export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose: () => void }) {
-  const { refresh } = useApp();
+  const { refresh, newNote } = useApp();
   // Ohne vorgewählten Auftrag kommt immer zuerst die Auswahl von Kunde und Auftrag
   const presetJob = preset?.customer && preset.job ? { customer: preset.customer, job: preset.job } : null;
   const [phase, setPhase] = useState<Phase>(presetJob ? "choose" : "target");
@@ -219,6 +219,21 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
               </span>
             </button>
           ))}
+          <button
+            onClick={() => {
+              onClose();
+              newNote(target);
+            }}
+            className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm"
+          >
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-lime-100 text-lime-700">
+              <NotebookPen className="size-8" />
+            </span>
+            <span>
+              <span className="block text-xl font-extrabold">Notiz schreiben</span>
+              <span className="opacity-75">Schreiben, zeichnen, Skizze, Maße</span>
+            </span>
+          </button>
         </div>
       </Sheet>
     );
