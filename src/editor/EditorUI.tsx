@@ -80,12 +80,12 @@ export function TopBar(p: {
 
 const TOOLS: { id: Tool; label: string; icon: typeof Pen }[] = [
   { id: "pen", label: "Stift", icon: Pen },
+  { id: "text", label: "Text", icon: Type },
   { id: "marker", label: "Marker", icon: Highlighter },
   { id: "eraser", label: "Radierer", icon: Eraser },
   { id: "shape", label: "Formen", icon: Shapes },
   { id: "dimension", label: "Maß", icon: RulerDimensionLine },
   { id: "lasso", label: "Auswahl", icon: LassoSelect },
-  { id: "text", label: "Text", icon: Type },
 ];
 
 function toolColor(t: Tool, s: ToolSettings): string | undefined {
