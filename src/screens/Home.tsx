@@ -44,7 +44,7 @@ export function Home() {
     <div>
       <Header
         title="Kunden"
-        subtitle="Holzbau Grafeisen"
+        subtitle="Holzbau Graf-Eisen"
         right={
           <div className="flex items-center gap-2">
             <TestBadge />
@@ -59,7 +59,7 @@ export function Home() {
           </div>
         }
       />
-      <div className="px-4 pb-32">
+      <div className="px-4 pb-36">
         <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
           <SearchField value={query} onChange={setQuery} placeholder="Kunde suchen …" />
         </div>

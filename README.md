@@ -1,4 +1,4 @@
-# Baustellen-App – Holzbau Grafeisen
+# Baustellen-App – Holzbau Graf-Eisen
 
 Web-App (PWA) fürs iPhone und den PC: Kunde und Auftrag wählen, Foto machen oder Datei wählen, und die Datei landet im richtigen OneDrive-Ordner.
 
@@ -24,10 +24,13 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/data/source.ts` | Schnittstelle zu den Daten (ab Schritt 2: OneDrive) |
 | `src/data/mockSource.ts` | Testdaten für Schritt 1 |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |
-| `src/components/UploadFlow.tsx` | Plus-Knopf: Foto/Galerie/Datei → Auftrag & Kategorie → Hochladen |
+| `src/components/UploadFlow.tsx` | Plus-Knopf: Kunde & Auftrag → Foto/Galerie/Datei → Kategorie → Hochladen |
+| `src/components/NewVersionDialog.tsx` | Neue Version einer Datei: alte ersetzen oder als neue Datei speichern |
 
 ## Sicherheitsregeln
 
 - Die App löscht und verschiebt nie Dateien. Es gibt dafür keine Funktion.
-- Gleiche Dateinamen werden umbenannt, nie überschrieben.
+- Gleiche Dateinamen werden umbenannt, außer der Nutzer wählt ausdrücklich **"Alte Datei ersetzen"**.
+  Dann bleibt die alte Version im OneDrive-Versionsverlauf erhalten und lässt sich dort wiederherstellen.
+- Ersetzen geht nur bei gleichem Dateityp (z. B. JPG durch JPG).
 - Keine echten Kundendaten im Code oder im Repository. Die `.env` wird nicht hochgeladen (siehe `.env.example`).

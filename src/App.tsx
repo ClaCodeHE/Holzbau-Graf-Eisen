@@ -29,7 +29,9 @@ export default function App() {
 
   // Der Plus-Knopf schlägt den Auftrag vor, in dem man gerade ist
   const fabPreset: UploadPreset | undefined =
-    route.name === "job"
+    route.name === "customer"
+      ? { customer: route.customer }
+      : route.name === "job"
       ? { customer: route.customer, job: route.job }
       : route.name === "category"
         ? { customer: route.customer, job: route.job, categoryId: route.category === UNCATEGORIZED_ID ? undefined : route.category }
@@ -47,9 +49,9 @@ export default function App() {
       <button
         onClick={() => openUpload(fabPreset)}
         aria-label="Foto oder Datei hinzufügen"
-        className="press fixed right-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 grid size-20 place-items-center rounded-[1.75rem] bg-brand-600 text-white shadow-2xl shadow-brand-700/40 hover:bg-brand-700 sm:right-[max(1.5rem,calc(50vw-21rem))]"
+        className="press fixed right-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 grid size-24 place-items-center rounded-[2rem] ring-4 ring-white/70 bg-brand-600 text-white shadow-2xl shadow-brand-700/40 hover:bg-brand-700 sm:right-[max(1.5rem,calc(50vw-21rem))]"
       >
-        <Plus className="size-11" strokeWidth={2.75} />
+        <Plus className="size-14" strokeWidth={2.75} />
       </button>
 
       {upload && <UploadFlow preset={upload.preset} onClose={() => setUpload(null)} />}

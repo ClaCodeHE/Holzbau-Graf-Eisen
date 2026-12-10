@@ -1,5 +1,10 @@
+/** Ordner, in dem eine Datei liegt: Kundenordner, Auftragsordner oder Kategorie-Ordner. */
+export type FolderRef = { customer: string; job?: string; categoryId?: string };
+
 export type FileItem = {
   id: string;
+  /** Wo die Datei liegt (für "Neue Version hochladen"). */
+  folder: FolderRef;
   name: string;
   size: number;
   modified: string; // ISO-Datum

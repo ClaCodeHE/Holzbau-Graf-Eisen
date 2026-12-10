@@ -30,7 +30,7 @@ export function JobScreen({ customer, job }: { customer: string; job: string }) 
         }
         onBack={() => navigate({ name: "home" })}
       />
-      <div className="px-4 pb-32">
+      <div className="px-4 pb-36">
         {loading && !data && <Loading />}
         {error && <ErrorBox message={error} />}
         {data && (

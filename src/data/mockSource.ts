@@ -5,7 +5,7 @@
  */
 import { CATEGORIES } from "../config";
 import { isImageName } from "../lib/naming";
-import type { FileItem, JobDetail } from "../lib/types";
+import type { FileItem, FolderRef, JobDetail } from "../lib/types";
 import type { DataSource } from "./source";
 import { placeholderPhoto } from "./placeholder";
 
@@ -19,7 +19,8 @@ function file(name: string, age: number, size = 180_000): FileItem {
   const id = `f${++idCounter}`;
   const isImage = isImageName(name);
   const img = isImage ? placeholderPhoto(idCounter, `Foto ${name.match(/(\d{3})\.\w+$/)?.[1] ?? idCounter}`) : undefined;
-  return { id, name, size, modified: daysAgo(age), isImage, thumbnailUrl: img, url: img };
+  // folder wird unten beim Aufbau der Testdaten gesetzt
+  return { id, name, size, modified: daysAgo(age), isImage, thumbnailUrl: img, url: img, folder: { customer: "" } };
 }
 
 function photos(day: string, job: string, count: number, age: number): FileItem[] {
@@ -91,6 +92,40 @@ const customers: MockCustomer[] = [
   { name: "Zimmerei-Demo Schmidt", modified: daysAgo(150), loose: [], jobs: [job("Scheune Feldweg", 150)] },
 ];
 
+// Jeder Datei ihren Ordner mitgeben
+for (const c of customers) {
+  for (const f of c.loose) f.folder = { customer: c.name };
+  for (const j of c.jobs) {
+    for (const f of j.loose) f.folder = { customer: c.name, job: j.name };
+    for (const [categoryId, files] of Object.entries(j.folders))
+      for (const f of files) f.folder = { customer: c.name, job: j.name, categoryId };
+  }
+}
+
+/** Die Dateiliste eines Ordners (zum Ändern). */
+function folderFiles(ref: FolderRef): FileItem[] {
+  const c = findCustomer(ref.customer);
+  if (!ref.job) return c.loose;
+  const j = findJob(ref.customer, ref.job);
+  if (!ref.categoryId) return j.loose;
+  return (j.folders[ref.categoryId] ??= []);
+}
+
+/** Upload simulieren: Dauer abhängig von der Dateigröße. */
+async function fakeTransfer(size: number, onProgress: (p: number) => void) {
+  const steps = Math.min(30, Math.max(6, Math.round(size / 300_000)));
+  for (let i = 1; i <= steps; i++) {
+    await delay(60);
+    onProgress(i / steps);
+  }
+}
+
+function touch(ref: FolderRef, when: string) {
+  const c = findCustomer(ref.customer);
+  c.modified = when;
+  if (ref.job) findJob(ref.customer, ref.job).modified = when;
+}
+
 const delay = (ms = 250) => new Promise((r) => setTimeout(r, ms));
 const sameName = (a: string, b: string) => a.toLocaleLowerCase("de") === b.toLocaleLowerCase("de");
 
@@ -115,6 +150,17 @@ function uniqueName(name: string, existing: FileItem[]): string {
     const candidate = `${base} ${i}${ext}`;
     if (!existing.some((f) => sameName(f.name, candidate))) return candidate;
   }
+}
+
+/** Ersetzt den Inhalt einer Datei; Name und Ort bleiben gleich. */
+function replaceContent(item: FileItem, f: File): FileItem {
+  const url = URL.createObjectURL(f);
+  item.size = f.size;
+  item.modified = new Date().toISOString();
+  item.url = url;
+  if (item.isImage) item.thumbnailUrl = url;
+  touch(item.folder, item.modified);
+  return { ...item };
 }
 
 export const mockSource: DataSource = {
@@ -163,15 +209,12 @@ export const mockSource: DataSource = {
     c.modified = new Date().toISOString();
   },
 
-  async uploadFile(target, f, fileName, onProgress) {
-    const j = findJob(target.customer, target.job);
-    const folder = (j.folders[target.categoryId] ??= []);
-    // Upload simulieren: Dauer abhängig von der Dateigröße
-    const steps = Math.min(30, Math.max(6, Math.round(f.size / 300_000)));
-    for (let i = 1; i <= steps; i++) {
-      await delay(60);
-      onProgress(i / steps);
-    }
+  async uploadFile(target, f, fileName, onProgress, conflict = "rename") {
+    const ref: FolderRef = { customer: target.customer, job: target.job, categoryId: target.categoryId };
+    const folder = folderFiles(ref);
+    await fakeTransfer(f.size, onProgress);
+    const existing = folder.find((x) => sameName(x.name, fileName));
+    if (existing && conflict === "replace") return replaceContent(existing, f);
     const url = URL.createObjectURL(f);
     const isImage = f.type.startsWith("image/") || isImageName(fileName);
     const item: FileItem = {
@@ -182,10 +225,31 @@ export const mockSource: DataSource = {
       isImage,
       thumbnailUrl: isImage ? url : undefined,
       url,
+      folder: ref,
     };
     folder.push(item);
-    j.modified = item.modified;
-    findCustomer(target.customer).modified = item.modified;
+    touch(ref, item.modified);
+    return item;
+  },
+
+  async uploadNewVersion(existing, f, mode, onProgress) {
+    const folder = folderFiles(existing.folder);
+    const current = folder.find((x) => x.id === existing.id);
+    if (!current) throw new Error("Die ursprüngliche Datei wurde nicht gefunden.");
+    await fakeTransfer(f.size, onProgress);
+    if (mode === "replace") return replaceContent(current, f);
+    const url = URL.createObjectURL(f);
+    const item: FileItem = {
+      ...current,
+      id: `f${++idCounter}`,
+      name: uniqueName(current.name, folder),
+      size: f.size,
+      modified: new Date().toISOString(),
+      thumbnailUrl: current.isImage ? url : undefined,
+      url,
+    };
+    folder.push(item);
+    touch(current.folder, item.modified);
     return item;
   },
 };

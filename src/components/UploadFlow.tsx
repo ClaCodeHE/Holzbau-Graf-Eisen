@@ -3,10 +3,10 @@ import {
   AlertCircle, Camera, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText,
 } from "lucide-react";
 import { CATEGORIES, PHOTO_CATEGORY_ID, getCategory } from "../config";
-import { dataSource } from "../data/source";
+import { dataSource, type ConflictMode } from "../data/source";
 import { useApp, type UploadPreset } from "../lib/appContext";
 import { buildFileNames, isPhoto } from "../lib/naming";
-import { getLastUpload, setLastUpload } from "../lib/recent";
+import { setLastUpload } from "../lib/recent";
 import { navigate } from "../lib/router";
 import { formatSize, plural } from "../lib/format";
 import type { JobRef } from "../lib/types";
@@ -15,23 +15,25 @@ import { PrimaryButton, SecondaryButton, Sheet } from "./ui";
 
 type Picked = { id: string; file: File; preview?: string };
 type Status = { state: "waiting" | "uploading" | "done" | "error"; progress: number; savedName?: string; error?: string };
-type Phase = "choose" | "review" | "uploading" | "done";
+type Phase = "target" | "choose" | "review" | "uploading" | "done";
 
 let pickId = 0;
 
 export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose: () => void }) {
   const { refresh } = useApp();
-  const last = getLastUpload();
-  const [phase, setPhase] = useState<Phase>("choose");
+  // Ohne vorgewählten Auftrag kommt immer zuerst die Auswahl von Kunde und Auftrag
+  const presetJob = preset?.customer && preset.job ? { customer: preset.customer, job: preset.job } : null;
+  const [phase, setPhase] = useState<Phase>(presetJob ? "choose" : "target");
   const [items, setItems] = useState<Picked[]>([]);
-  const [target, setTarget] = useState<JobRef | null>(() =>
-    preset?.customer && preset.job ? { customer: preset.customer, job: preset.job } : last ? { customer: last.customer, job: last.job } : null,
-  );
+  const [target, setTarget] = useState<JobRef | null>(presetJob);
   const [categoryId, setCategoryId] = useState<string | null>(preset?.categoryId ?? null);
   const [userChoseCategory, setUserChoseCategory] = useState(!!preset?.categoryId);
   const [picking, setPicking] = useState(false);
   const [status, setStatus] = useState<Record<string, Status>>({});
   const [existingNames, setExistingNames] = useState<string[]>([]);
+  // Dateien, deren Name im Zielordner schon existiert: Nutzer wird gefragt
+  const [conflicts, setConflicts] = useState<string[] | null>(null);
+  const [conflictMode, setConflictMode] = useState<ConflictMode>("rename");
 
   const cameraRef = useRef<HTMLInputElement>(null);
   const galleryRef = useRef<HTMLInputElement>(null);
@@ -89,8 +91,9 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
     [items, target, existingNames],
   );
 
-  async function upload(onlyFailed = false) {
+  async function upload(onlyFailed = false, decided?: ConflictMode) {
     if (!target || !categoryId) return;
+    setConflicts(null);
     setPhase("uploading");
     // Frisch nachsehen, welche Namen es im Ordner schon gibt
     let existing = existingNames;
@@ -101,6 +104,16 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
     }
     const todo = onlyFailed ? items.filter((i) => status[i.id]?.state === "error") : items;
     const names = buildFileNames(todo.map((i) => i.file), target.job, existing);
+    // Gibt es gleichnamige Dateien schon? Dann erst fragen: ersetzen oder neue Datei?
+    const lower = new Set(existing.map((n) => n.toLowerCase()));
+    const clashes = names.filter((n) => lower.has(n.toLowerCase()));
+    const mode = decided ?? (onlyFailed ? conflictMode : undefined);
+    if (clashes.length > 0 && !mode) {
+      setConflicts(clashes);
+      setPhase("review");
+      return;
+    }
+    if (mode) setConflictMode(mode);
     setStatus((s) => {
       const next = { ...s };
       for (const i of todo) next[i.id] = { state: "waiting", progress: 0 };
@@ -114,7 +127,13 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
       const set = (st: Status) => setStatus((s) => ({ ...s, [it.id]: st }));
       set({ state: "uploading", progress: 0 });
       try {
-        const saved = await dataSource.uploadFile({ ...target, categoryId }, it.file, names[n], (p) => set({ state: "uploading", progress: p }));
+        const saved = await dataSource.uploadFile(
+          { ...target, categoryId },
+          it.file,
+          names[n],
+          (p) => set({ state: "uploading", progress: p }),
+          mode ?? "rename",
+        );
         set({ state: "done", progress: 1, savedName: saved.name });
       } catch (e) {
         failures++;
@@ -150,7 +169,23 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
     </>
   );
 
-  // ---------- 1. Quelle wählen ----------
+  // ---------- 1. Kunde und Auftrag wählen ----------
+  if (phase === "target") {
+    return (
+      <JobPicker
+        title="Für welchen Auftrag?"
+        current={target}
+        initialCustomer={preset?.customer}
+        onClose={onClose}
+        onPick={(r) => {
+          setTarget(r);
+          setPhase(items.length ? "review" : "choose");
+        }}
+      />
+    );
+  }
+
+  // ---------- 2. Quelle wählen ----------
   if (phase === "choose") {
     const sources = [
       { label: "Foto machen", sub: "Kamera öffnen", icon: Camera, ref: cameraRef, cls: "bg-brand-600 text-white shadow-lg shadow-brand-600/30", iconCls: "bg-white/20" },
@@ -161,12 +196,16 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
       <Sheet title="Hinzufügen" onClose={onClose}>
         {inputs}
         {target && (
-          <p className="mb-3 flex items-center gap-2 text-stone-600">
-            <HardHat className="size-5 shrink-0 text-brand-700" />
-            <span className="truncate">
-              Für <b>{target.job}</b> · {target.customer}
+          <button onClick={() => setPhase("target")} className="press mb-3 flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm">
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-brand-100 text-brand-700">
+              <HardHat className="size-6" />
             </span>
-          </p>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-bold">{target.job}</span>
+              <span className="block truncate text-sm text-stone-500">{target.customer}</span>
+            </span>
+            <span className="font-semibold text-brand-700">Ändern</span>
+          </button>
         )}
         <div className="flex flex-col gap-3 pb-2">
           {sources.map((s) => (
@@ -360,6 +399,28 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
           </div>
         )}
       </div>
+
+      {conflicts && (
+        <Sheet title="Gibt es schon" onClose={() => setConflicts(null)}>
+          <div className="flex flex-col gap-3 pb-2">
+            <p className="text-stone-600">
+              {conflicts.length === 1 ? "Eine Datei mit diesem Namen liegt schon im Ordner:" : `${conflicts.length} Dateien mit diesen Namen liegen schon im Ordner:`}
+            </p>
+            <ul className="rounded-2xl bg-white p-3 text-sm font-semibold shadow-sm">
+              {conflicts.map((n) => (
+                <li key={n} className="truncate">
+                  {n}
+                </li>
+              ))}
+            </ul>
+            <PrimaryButton onClick={() => upload(false, "replace")}>
+              <RotateCcw className="size-5" /> Alte {conflicts.length === 1 ? "Datei" : "Dateien"} ersetzen
+            </PrimaryButton>
+            <p className="-mt-1 px-1 text-center text-sm text-stone-500">Die alte Version bleibt im OneDrive-Versionsverlauf.</p>
+            <SecondaryButton onClick={() => upload(false, "rename")}>Als neue {conflicts.length === 1 ? "Datei" : "Dateien"} speichern</SecondaryButton>
+          </div>
+        </Sheet>
+      )}
 
       {picking && (
         <JobPicker

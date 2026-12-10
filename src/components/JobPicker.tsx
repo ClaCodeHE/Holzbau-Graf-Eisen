@@ -9,10 +9,23 @@ import { NameDialog } from "./NameDialog";
 import { ErrorBox, Loading, SearchField, Sheet, matchesSearch } from "./ui";
 
 /** Auswahl eines Auftrags. Kann auch neue Kunden und Aufträge anlegen. */
-export function JobPicker({ current, onPick, onClose }: { current: JobRef | null; onPick: (r: JobRef) => void; onClose: () => void }) {
+export function JobPicker({
+  current,
+  onPick,
+  onClose,
+  title = "Auftrag wählen",
+  initialCustomer,
+}: {
+  current: JobRef | null;
+  onPick: (r: JobRef) => void;
+  onClose: () => void;
+  title?: string;
+  /** Kunde, dessen Aufträge gleich aufgeklappt sind. */
+  initialCustomer?: string;
+}) {
   const { version, refresh, toast } = useApp();
   const [query, setQuery] = useState("");
-  const [open, setOpen] = useState<string | null>(current?.customer ?? null);
+  const [open, setOpen] = useState<string | null>(initialCustomer ? null : (current?.customer ?? null));
   const [dialog, setDialog] = useState<{ kind: "customer" } | { kind: "job"; customer: string; existing: string[] } | null>(null);
   const { data: customers, error, loading } = useAsync(() => dataSource.listCustomers(), [version]);
 
@@ -25,12 +38,26 @@ export function JobPicker({ current, onPick, onClose }: { current: JobRef | null
   const isCurrent = (r: JobRef) => current?.customer === r.customer && current?.job === r.job;
 
   return (
-    <Sheet title="Auftrag wählen" onClose={onClose} full>
+    <Sheet title={title} onClose={onClose} full>
       <div className="sticky top-0 z-10 -mx-5 bg-brand-50 px-5 pb-3">
         <SearchField value={query} onChange={setQuery} placeholder="Kunde oder Auftrag suchen …" />
       </div>
 
-      {recent.length > 0 && (
+      {initialCustomer && !query && (
+        <section className="mb-5">
+          <h3 className="mb-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">Aufträge von {initialCustomer}</h3>
+          <div className="overflow-hidden rounded-2xl bg-white shadow-sm">
+            <CustomerJobs
+              customer={initialCustomer}
+              isCurrent={isCurrent}
+              onPick={onPick}
+              onNewJob={(existing) => setDialog({ kind: "job", customer: initialCustomer, existing })}
+            />
+          </div>
+        </section>
+      )}
+
+      {recent.length > 0 && !(initialCustomer && !query) && (
         <section className="mb-5">
           <h3 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
             <Clock className="size-4" /> Zuletzt benutzt

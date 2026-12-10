@@ -35,7 +35,7 @@ export function CategoryScreen({ customer, job, category }: { customer: string; 
         subtitle={`${customer} · ${job}`}
         onBack={() => navigate({ name: "job", customer, job })}
       />
-      <div className="px-4 pb-32">
+      <div className="px-4 pb-36">
         {loading && !data && <Loading />}
         {error && <ErrorBox message={error} />}
 

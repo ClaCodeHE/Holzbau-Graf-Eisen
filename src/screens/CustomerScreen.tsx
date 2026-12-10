@@ -27,7 +27,7 @@ export function CustomerScreen({ customer, showList }: { customer: string; showL
   return (
     <div>
       <Header title={customer} subtitle="Kunde" onBack={() => navigate({ name: "home" })} />
-      <div className="px-4 pb-32">
+      <div className="px-4 pb-36">
         {loading && !data && <Loading />}
         {error && <ErrorBox message={error} />}
 
