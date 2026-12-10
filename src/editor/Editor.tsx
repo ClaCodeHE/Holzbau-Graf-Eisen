@@ -41,7 +41,7 @@ type Gesture =
   | { kind: "scale"; page: number; ax: number; ay: number; bx: number; by: number; s: number }
   | { kind: "pinch"; d0: number; mx0: number; my0: number; v0: { zoom: number; x: number; y: number } }
   | { kind: "pan"; sx: number; sy: number }
-  | { kind: "tap"; page: number; x: number; y: number; sx: number; sy: number }
+  | { kind: "tap"; page: number; x: number; y: number; sx: number; sy: number; hit?: string }
   | { kind: "wait" };
 
 const HANDLE = 14; // Größe des Anfassers zum Vergrößern (Bildschirm-Pixel)
@@ -524,7 +524,7 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
     const updated: TextItem = { ...item, paras };
     const next = withItems(ed.page, (l) => l.map((i) => (i.id === ed.id ? updated : i)));
     const original = before[ed.page]?.items.find((i) => i.id === ed.id) as TextItem | undefined;
-    if (original && original.w === updated.w && JSON.stringify(original.paras) === JSON.stringify(paras)) {
+    if (original && original.w === updated.w && original.x === updated.x && original.y === updated.y && JSON.stringify(original.paras) === JSON.stringify(paras)) {
       // nichts geändert
       st.pages = before;
       st.sceneDirty = true;
@@ -832,6 +832,10 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
         const moved = g.kind === "move" ? Math.abs(g.dx) + Math.abs(g.dy) > 0 : g.s !== 1;
         if (live && moved && !cancel) setPages(withItems(g.page, () => live.items));
         else invalidate();
+        if (g.kind === "move" && st.tool === "text") {
+          st.selection = null;
+          bump();
+        }
         break;
       }
       case "tap":
@@ -929,7 +933,10 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       st.gesture = { kind: "lasso", page: pi, pts: [x, y], len: 0, lastSX: sx, lastSY: sy };
       bump();
     } else if (tool === "text") {
-      st.gesture = { kind: "tap", page: pi, x, y, sx, sy };
+      // Auf vorhandenen Text tippen = bearbeiten, darauf ziehen = verschieben
+      const tol = 6 / st.view.zoom;
+      const hit = [...st.pages[pi].items].reverse().find((i) => i.type === "text" && hitItem(i, x, y, tol));
+      st.gesture = { kind: "tap", page: pi, x, y, sx, sy, hit: hit?.id };
     }
     schedule();
   }
@@ -1059,7 +1066,14 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
         break;
       }
       case "tap":
-        if (dist(sx, sy, g.sx, g.sy) > 8) st.gesture = { kind: "pan", sx, sy };
+        if (dist(sx, sy, g.sx, g.sy) > 8) {
+          if (g.hit) {
+            st.selection = { page: g.page, ids: [g.hit] };
+            st.gesture = { kind: "move", page: g.page, sx: g.sx, sy: g.sy, dx: 0, dy: 0 };
+            return onMove(e);
+          }
+          st.gesture = { kind: "pan", sx, sy };
+        }
         break;
     }
     schedule();
@@ -1319,6 +1333,13 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
               st.pages = withItems(ed.page, (l) => l.map((i) => (i.id === ed.id && i.type === "text" ? { ...i, w: Math.max(40 * st.unit, w) } : i)));
               schedule();
             }}
+            onMoveBy={(dx, dy, start) => {
+              const ed = st.editing;
+              if (!ed) return;
+              st.pages = withItems(ed.page, (l) => l.map((i) => (i.id === ed.id && i.type === "text" ? { ...i, x: start.x + dx, y: Math.max(0, start.y + dy) } : i)));
+              st.sceneDirty = true;
+              schedule();
+            }}
             zoom={() => st.view.zoom}
           />
         )}
@@ -1422,6 +1443,7 @@ function TextBox({
   elRef,
   onInput,
   onWidth,
+  onMoveBy,
   zoom,
 }: {
   item: TextItem;
@@ -1430,6 +1452,7 @@ function TextBox({
   elRef: React.RefObject<HTMLDivElement | null>;
   onInput: () => void;
   onWidth: (w: number) => void;
+  onMoveBy: (dx: number, dy: number, start: { x: number; y: number }) => void;
   zoom: () => number;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1467,6 +1490,36 @@ function TextBox({
           ["--list-indent" as string]: `${item.size * 1.4}px`,
         }}
       />
+      {/* Anfasser zum Verschieben */}
+      <div
+        className="absolute -top-3 -left-3 flex cursor-move items-center justify-center"
+        style={{ touchAction: "none", transform: `translate(-50%, -50%) scale(${1 / zoom()})`, transformOrigin: "center" }}
+        aria-label="Text verschieben"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          const sx = e.clientX;
+          const sy = e.clientY;
+          const start = { x: item.x, y: item.y };
+          const target = e.currentTarget;
+          target.setPointerCapture(e.pointerId);
+          const move = (ev: PointerEvent) => onMoveBy((ev.clientX - sx) / zoom(), (ev.clientY - sy) / zoom(), start);
+          const up = () => {
+            target.removeEventListener("pointermove", move);
+            target.removeEventListener("pointerup", up);
+            target.removeEventListener("pointercancel", up);
+          };
+          target.addEventListener("pointermove", move);
+          target.addEventListener("pointerup", up);
+          target.addEventListener("pointercancel", up);
+        }}
+      >
+        <span className="flex size-9 items-center justify-center rounded-full bg-blue-600 text-white shadow-md">
+          <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+            <path d="M12 2v20M2 12h20M12 2l-3 3M12 2l3 3M12 22l-3-3M12 22l3-3M2 12l3-3M2 12l3 3M22 12l-3-3M22 12l-3 3" />
+          </svg>
+        </span>
+      </div>
       {/* Anfasser zum Ändern der Breite */}
       <div
         className="absolute top-0 -right-3 flex h-full w-6 cursor-ew-resize items-center justify-center"
