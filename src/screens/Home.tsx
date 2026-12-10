@@ -9,7 +9,28 @@ import { RECENT_JOBS_SHOWN } from "../config";
 import { NameDialog } from "../components/NameDialog";
 import { Empty, ErrorBox, Header, Loading, SearchField, TestBadge, matchesSearch } from "../components/ui";
 
-const AVATAR_COLORS = ["bg-sky-200 text-sky-800", "bg-emerald-200 text-emerald-800", "bg-amber-200 text-amber-800", "bg-rose-200 text-rose-800", "bg-violet-200 text-violet-800", "bg-teal-200 text-teal-800"];
+// Holztöne für die Kunden-Kürzel
+const AVATAR_COLORS = [
+  "bg-wood-100 text-wood-700",
+  "bg-wood-200 text-wood-800",
+  "bg-brand-100 text-brand-800",
+  "bg-wood-300 text-wood-900",
+  "bg-wood-800 text-wood-100",
+  "bg-brand-200 text-wood-900",
+];
+
+/** Dezente Jahresringe wie im Logo (Deko für die Notiz-Kachel). */
+function Grain() {
+  return (
+    <svg viewBox="0 0 200 100" className="pointer-events-none absolute inset-y-0 right-0 h-full w-2/3 text-brand-500/25" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden>
+      <path d="M40 110C60 60 50 20 90 -5" />
+      <path d="M70 110c15-40 20-60 45-80s25-30 30-40" />
+      <path d="M150 60c-10-25 5-45 25-40s20 35-5 45-20 0-20-5" />
+      <path d="M160 58c-4-12 4-24 15-21s9 20-3 23" />
+      <path d="M110 110c10-30 30-40 50-35s35 25 45 20" />
+    </svg>
+  );
+}
 
 function initials(name: string) {
   const words = name.replace(/[^\p{L}\p{N} ]/gu, "").split(" ").filter(Boolean);
@@ -45,6 +66,7 @@ export function Home() {
       <Header
         title="Kunden"
         subtitle="Holzbau Graf-Eisen"
+        logo
         right={
           <div className="flex items-center gap-2">
             <TestBadge />
@@ -52,7 +74,7 @@ export function Home() {
               onClick={() => setCreating(true)}
               aria-label="Neuer Kunde"
               title="Neuer Kunde"
-              className="press grid size-12 place-items-center rounded-2xl bg-white text-brand-700 shadow-sm"
+              className="press grid size-12 place-items-center rounded-2xl bg-white/10 text-white ring-1 ring-white/15 hover:bg-white/15"
             >
               <UserPlus className="size-6" />
             </button>
@@ -63,18 +85,16 @@ export function Home() {
         {/* Schnelle Notiz: erst schreiben, Kunde und Auftrag erst beim Speichern wählen */}
         <button
           onClick={() => newNote(null)}
-          className="press mb-3 flex min-h-20 w-full items-center gap-4 rounded-3xl bg-gradient-to-br from-lime-400 to-emerald-500 p-4 text-left text-white shadow-lg shadow-emerald-600/25"
+          className="press relative mt-4 mb-3 flex min-h-20 w-full items-center gap-4 overflow-hidden rounded-3xl bg-wood-900 p-4 text-left text-white shadow-lg shadow-wood-900/25"
         >
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/25">
+          <Grain />
+          <span className="relative grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-500 shadow-md shadow-black/30">
             <NotebookPen className="size-8" />
           </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-xl font-extrabold">Schnelle Notiz</span>
-            <span className="block text-sm text-white/90">Sofort schreiben, Auftrag erst beim Speichern wählen</span>
-          </span>
-          <ChevronRight className="size-6 shrink-0 opacity-80" />
+          <span className="relative min-w-0 flex-1 text-xl font-extrabold">Notiz erstellen</span>
+          <ChevronRight className="relative size-6 shrink-0 text-brand-400" />
         </button>
-        <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
+        <div className="sticky top-[calc(4.125rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
           <SearchField value={query} onChange={setQuery} placeholder="Kunde suchen …" />
         </div>
 
@@ -88,12 +108,12 @@ export function Home() {
                 <button
                   key={`${r.customer}/${r.job}`}
                   onClick={() => navigate({ name: "job", customer: r.customer, job: r.job })}
-                  className="press flex min-h-24 flex-col items-start justify-between rounded-3xl bg-brand-600 p-4 text-left text-white shadow-lg shadow-brand-600/20"
+                  className="press flex min-h-24 flex-col items-start justify-between rounded-3xl border-l-4 border-brand-500 bg-white p-4 text-left shadow-sm"
                 >
-                  <HardHat className="size-6 opacity-80" />
+                  <HardHat className="size-6 text-brand-600" />
                   <span className="w-full">
                     <span className="block truncate font-bold">{r.job}</span>
-                    <span className="block truncate text-sm text-white/75">{r.customer}</span>
+                    <span className="block truncate text-sm text-stone-500">{r.customer}</span>
                   </span>
                 </button>
               ))}

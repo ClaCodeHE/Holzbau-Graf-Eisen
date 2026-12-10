@@ -7,27 +7,31 @@ export function Header({
   subtitle,
   onBack,
   right,
+  logo = false,
 }: {
   title: ReactNode;
   subtitle?: ReactNode;
   onBack?: () => void;
   right?: ReactNode;
+  /** Firmenlogo links anzeigen (Startseite). */
+  logo?: boolean;
 }) {
   return (
-    <header className="pt-safe sticky top-0 z-20 bg-brand-50/90 backdrop-blur">
-      <div className="flex min-h-16 items-center gap-2 px-3 py-2">
+    <header className="pt-safe sticky top-0 z-20 border-b-2 border-brand-500 bg-wood-950/95 text-white backdrop-blur">
+      <div className="mx-auto flex min-h-16 max-w-2xl items-center gap-3 px-3 py-2">
+        {logo && <img src="logo-192.png" alt="Holzbau Graf-Eisen" className="size-12 shrink-0 rounded-xl shadow-md" />}
         {onBack && (
           <button
             onClick={onBack}
             aria-label="Zurück"
-            className="press -ml-1 grid size-12 shrink-0 place-items-center rounded-2xl text-brand-700 hover:bg-brand-100"
+            className="press -ml-1 grid size-12 shrink-0 place-items-center rounded-2xl text-brand-400 hover:bg-white/10"
           >
             <ChevronLeft className="size-8" strokeWidth={2.5} />
           </button>
         )}
-        <div className={`min-w-0 flex-1 ${onBack ? "" : "pl-2"}`}>
-          {subtitle && <div className="truncate text-sm font-semibold text-brand-700">{subtitle}</div>}
-          <h1 className="truncate text-2xl font-extrabold tracking-tight">{title}</h1>
+        <div className={`min-w-0 flex-1 ${onBack || logo ? "" : "pl-2"}`}>
+          {subtitle && <div className="truncate text-xs font-semibold tracking-wide text-brand-400 uppercase">{subtitle}</div>}
+          <h1 className="truncate text-2xl font-extrabold tracking-tight text-white">{title}</h1>
         </div>
         {right}
       </div>
@@ -37,7 +41,7 @@ export function Header({
 
 export function TestBadge() {
   return (
-    <span className="rounded-full bg-amber-200 px-3 py-1 text-xs font-bold text-amber-900" title="Es werden nur Testdaten angezeigt">
+    <span className="rounded-full border border-brand-400/60 px-3 py-1 text-xs font-bold text-brand-300" title="Es werden nur Testdaten angezeigt">
       {dataSource.label}
     </span>
   );

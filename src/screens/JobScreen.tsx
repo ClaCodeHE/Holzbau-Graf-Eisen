@@ -24,7 +24,7 @@ export function JobScreen({ customer, job }: { customer: string; job: string }) 
       <Header
         title={job}
         subtitle={
-          <button onClick={() => navigate({ name: "customer", customer, showList: true })} className="max-w-full truncate hover:underline">
+          <button onClick={() => navigate({ name: "customer", customer, showList: true })} className="max-w-full truncate uppercase hover:underline">
             {customer} · alle Aufträge
           </button>
         }
@@ -44,7 +44,7 @@ export function JobScreen({ customer, job }: { customer: string; job: string }) 
                   onClick={() => navigate({ name: "category", customer, job, category: c.id })}
                   className={`press relative flex aspect-[5/4] flex-col justify-between rounded-3xl p-4 text-left ${c.tile}`}
                 >
-                  <span className="grid size-14 place-items-center rounded-2xl bg-white/70">
+                  <span className="grid size-14 place-items-center rounded-2xl bg-wood-100">
                     <Icon className={`size-8 ${c.iconColor}`} strokeWidth={2.2} />
                   </span>
                   <span>

@@ -1,16 +1,62 @@
 @import "tailwindcss";
 
+/* Schriften lokal mitgeliefert (keine Verbindung zu Google nötig) */
+@import "@fontsource/montserrat/600.css";
+@import "@fontsource/montserrat/700.css";
+@import "@fontsource/montserrat/800.css";
+
+/*
+ * FARBEN – Holzbau Graf-Eisen
+ * Orange aus dem Logo, warmes Schwarz, Holztöne.
+ * Hier ändern, dann passt sich die ganze App an.
+ */
 @theme {
-  --font-sans: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --color-brand-50: #fff7ed;
-  --color-brand-100: #ffedd5;
-  --color-brand-200: #fed7aa;
-  --color-brand-300: #fdba74;
-  --color-brand-500: #f97316;
-  --color-brand-600: #ea580c;
-  --color-brand-700: #c2410c;
-  --color-brand-800: #9a3412;
-  --color-wood-900: #3b2a1e;
+  --font-sans: -apple-system, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-display: "Montserrat", -apple-system, "Segoe UI", sans-serif;
+
+  /* Orange (Logo: #EF7F1B) */
+  --color-brand-50: #f7f3ee; /* Seitenhintergrund: helles Ahorn */
+  --color-brand-100: #f6e6d3;
+  --color-brand-200: #f3cfa6;
+  --color-brand-300: #f4a85c;
+  --color-brand-400: #f39338;
+  --color-brand-500: #ef7f1b;
+  --color-brand-600: #e3730f;
+  --color-brand-700: #b95a0b;
+  --color-brand-800: #8a430a;
+
+  /* Holz: von Ahorn bis Nussbaum, dunkelster Ton = Schwarz der App */
+  --color-wood-50: #f7f3ee;
+  --color-wood-100: #efe6da;
+  --color-wood-200: #e2d2bd;
+  --color-wood-300: #cdb291;
+  --color-wood-400: #b48e66;
+  --color-wood-500: #96704a;
+  --color-wood-600: #7a5837;
+  --color-wood-700: #5c4129;
+  --color-wood-800: #3a2b1f;
+  --color-wood-900: #211a15;
+  --color-wood-950: #151110;
+
+  /* Neutrale Grautöne leicht warm (passend zum Holz) */
+  --color-stone-50: #faf8f5;
+  --color-stone-100: #f2eee9;
+  --color-stone-200: #e5dfd8;
+  --color-stone-300: #d2c9bf;
+  --color-stone-400: #a89d91;
+  --color-stone-500: #7d7368;
+  --color-stone-600: #5f564d;
+  --color-stone-700: #463f38;
+  --color-stone-800: #2e2924;
+  --color-stone-900: #1d1916;
+}
+
+h1,
+h2,
+.font-extrabold,
+.font-display {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
 }
 
 html {

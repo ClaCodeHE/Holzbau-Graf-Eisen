@@ -64,7 +64,7 @@ export function CustomerScreen({ customer, showList }: { customer: string; showL
             ) : (
               <div className="mb-8 rounded-3xl bg-white p-5 shadow-sm">
                 <div className="flex items-start gap-4">
-                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-amber-100 text-amber-700">
+                  <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-100 text-brand-700">
                     <HardHat className="size-7" />
                   </span>
                   <div>

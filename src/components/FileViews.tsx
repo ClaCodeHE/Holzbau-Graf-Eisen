@@ -6,9 +6,9 @@ import { formatDate, formatSize } from "../lib/format";
 
 function iconFor(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (["pdf", "doc", "docx", "txt", "xls", "xlsx"].includes(ext)) return { Icon: FileText, cls: "bg-red-50 text-red-600" };
-  if (["eml", "msg"].includes(ext)) return { Icon: Mail, cls: "bg-violet-50 text-violet-600" };
-  if (["jpg", "jpeg", "png", "heic", "heif", "webp"].includes(ext)) return { Icon: FileImage, cls: "bg-sky-50 text-sky-600" };
+  if (["pdf", "doc", "docx", "txt", "xls", "xlsx"].includes(ext)) return { Icon: FileText, cls: "bg-brand-100 text-brand-700" };
+  if (["eml", "msg"].includes(ext)) return { Icon: Mail, cls: "bg-wood-100 text-wood-700" };
+  if (["jpg", "jpeg", "png", "heic", "heif", "webp"].includes(ext)) return { Icon: FileImage, cls: "bg-wood-100 text-wood-700" };
   return { Icon: File, cls: "bg-stone-100 text-stone-600" };
 }
 
@@ -38,7 +38,7 @@ export function FileBrowser({ files, onOpenOther, isNote }: { files: FileItem[];
       {others.length > 0 && (
         <ul className="flex flex-col gap-2">
           {others.map((f) => {
-            const { Icon, cls } = isNote && /\.pdf$/i.test(f.name) ? { Icon: NotebookPen, cls: "bg-lime-100 text-lime-700" } : iconFor(f.name);
+            const { Icon, cls } = isNote && /\.pdf$/i.test(f.name) ? { Icon: NotebookPen, cls: "bg-wood-900 text-brand-400" } : iconFor(f.name);
             return (
               <li key={f.id} className="flex items-stretch gap-1 rounded-2xl bg-white shadow-sm">
                 <button onClick={() => onOpenOther(f)} className="press flex min-w-0 flex-1 items-center gap-3 p-3 text-left">

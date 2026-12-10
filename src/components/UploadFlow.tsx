@@ -180,8 +180,8 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   if (phase === "choose") {
     const sources = [
       { label: "Foto machen", sub: "Kamera öffnen", icon: Camera, accept: "image/*", capture: "environment" as const, multiple: false, cls: "bg-brand-600 text-white shadow-lg shadow-brand-600/30", iconCls: "bg-white/20" },
-      { label: "Aus der Galerie", sub: "Mehrere Fotos auf einmal", icon: Images, accept: "image/*", capture: undefined, multiple: true, cls: "bg-white", iconCls: "bg-sky-100 text-sky-600" },
-      { label: "Datei wählen", sub: "PDF, E-Mail, Dokument …", icon: FileUp, accept: undefined, capture: undefined, multiple: true, cls: "bg-white", iconCls: "bg-violet-100 text-violet-600" },
+      { label: "Aus der Galerie", sub: "Mehrere Fotos auf einmal", icon: Images, accept: "image/*", capture: undefined, multiple: true, cls: "bg-white", iconCls: "bg-wood-100 text-wood-700" },
+      { label: "Datei wählen", sub: "PDF, E-Mail, Dokument …", icon: FileUp, accept: undefined, capture: undefined, multiple: true, cls: "bg-white", iconCls: "bg-wood-100 text-wood-700" },
     ];
     return (
       <Sheet title="Hinzufügen" onClose={onClose}>
@@ -224,7 +224,7 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
             }}
             className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm"
           >
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-lime-100 text-lime-700">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-wood-900 text-brand-400">
               <NotebookPen className="size-8" />
             </span>
             <span>

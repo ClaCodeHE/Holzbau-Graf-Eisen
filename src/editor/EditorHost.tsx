@@ -348,7 +348,7 @@ function SaveChoiceDialog({
           </span>
         </button>
         <button type="button" onClick={() => onChoose("copy")} className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm">
-          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky-100 text-sky-600">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-wood-100 text-wood-700">
             <CopyPlus className="size-7" />
           </span>
           <span>

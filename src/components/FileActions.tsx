@@ -133,7 +133,7 @@ export function FileActions({ file, isNote, onClose, onDone }: { file: FileItem;
             label="Neue Version hochladen"
             className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm"
           >
-            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-sky-100 text-sky-600">
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-wood-100 text-wood-700">
               <RefreshCw className="size-8" />
             </span>
             <span className="min-w-0 flex-1">
