@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, Clock, HardHat, SearchX, UserPlus, Users } from "lucide-react";
+import { ChevronRight, Clock, HardHat, NotebookPen, SearchX, UserPlus, Users } from "lucide-react";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
@@ -22,7 +22,7 @@ function colorFor(name: string) {
 }
 
 export function Home() {
-  const { version, refresh, toast } = useApp();
+  const { version, refresh, toast, newNote } = useApp();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const { data: customers, error, loading } = useAsync(() => dataSource.listCustomers(), [version]);
@@ -60,6 +60,20 @@ export function Home() {
         }
       />
       <div className="px-4 pb-36">
+        {/* Schnelle Notiz: erst schreiben, Kunde und Auftrag erst beim Speichern wählen */}
+        <button
+          onClick={() => newNote(null)}
+          className="press mb-3 flex min-h-20 w-full items-center gap-4 rounded-3xl bg-gradient-to-br from-lime-400 to-emerald-500 p-4 text-left text-white shadow-lg shadow-emerald-600/25"
+        >
+          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-white/25">
+            <NotebookPen className="size-8" />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-xl font-extrabold">Schnelle Notiz</span>
+            <span className="block text-sm text-white/90">Sofort schreiben, Auftrag erst beim Speichern wählen</span>
+          </span>
+          <ChevronRight className="size-6 shrink-0 opacity-80" />
+        </button>
         <div className="sticky top-[calc(4rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
           <SearchField value={query} onChange={setQuery} placeholder="Kunde suchen …" />
         </div>
