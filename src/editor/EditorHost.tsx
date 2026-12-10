@@ -1,10 +1,11 @@
 /**
  * Öffnet eine Datei (oder eine neue Notiz) im Editor und speichert das Ergebnis.
- * - Foto/PDF: "Speichern" legt eine Kopie "…_bearbeitet" neben das Original.
+ * - Foto/PDF: Beim Speichern fragt die App: Original ersetzen oder zusätzlich
+ *   speichern (dann als "…_bearbeitet" neben dem Original).
  * - Notiz: beim ersten Speichern Titel und Auftrag wählen, danach wird sie aktualisiert.
  */
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
-import { ChevronRight, HardHat, Loader2, TriangleAlert } from "lucide-react";
+import { ChevronRight, CopyPlus, HardHat, Loader2, RefreshCw, TriangleAlert } from "lucide-react";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { NOTES_CATEGORY_ID } from "../config";
@@ -42,6 +43,8 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [ask, setAsk] = useState<{ doc: Doc; resolve: (r: SaveResult) => void } | null>(null);
+  // Foto/PDF: Frage "Original ersetzen oder zusätzlich speichern"
+  const [choice, setChoice] = useState<{ doc: Doc; resolve: (r: SaveResult) => void } | null>(null);
   const releaseRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -113,21 +116,8 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
     if (!session) return "cancel";
     switch (session.mode) {
       case "image":
-        return run(async () => {
-          const blob = await exportImage(doc);
-          const saved = await dataSource.uploadNextTo(session.file, blob, editedName(session.file.name, "jpg"), setProgress);
-          refresh();
-          toast(`Gespeichert als „${saved.name}". Das Original ist unverändert.`);
-          return "close";
-        });
       case "pdf":
-        return run(async () => {
-          const blob = await exportAnnotatedPdf(session.original, doc);
-          const saved = await dataSource.uploadNextTo(session.file, blob, editedName(session.file.name, "pdf"), setProgress);
-          refresh();
-          toast(`Gespeichert als „${saved.name}". Das Original ist unverändert.`);
-          return "close";
-        });
+        return new Promise<SaveResult>((resolve) => setChoice({ doc, resolve }));
       case "note":
         if (session.file) {
           const file = session.file;
@@ -143,6 +133,23 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
         // Neue Notiz: erst Titel und Auftrag abfragen
         return new Promise<SaveResult>((resolve) => setAsk({ doc, resolve }));
     }
+  }
+
+  /** Speichert ein bearbeitetes Foto/PDF: Original ersetzen oder als zusätzliche Datei. */
+  async function saveEdited(doc: Doc, mode: "replace" | "copy"): Promise<SaveResult> {
+    if (!session || session.mode === "note") return "cancel";
+    const s = session;
+    return run(async () => {
+      const ext = s.mode === "image" ? "jpg" : "pdf";
+      const blob = s.mode === "image" ? await exportImage(doc) : await exportAnnotatedPdf(s.original, doc);
+      const saved =
+        mode === "replace"
+          ? await dataSource.replaceFile(s.file, blob, setProgress)
+          : await dataSource.uploadNextTo(s.file, blob, editedName(s.file.name, ext), setProgress);
+      refresh();
+      toast(mode === "replace" ? `„${saved.name}" ersetzt. Die alte Fassung bleibt im OneDrive-Versionsverlauf.` : `Zusätzlich gespeichert als „${saved.name}".`);
+      return "close";
+    });
   }
 
   if (error) {
@@ -184,7 +191,7 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
         : session.file
           ? "Notiz"
           : "Neue Notiz – Auftrag beim Speichern wählen"
-      : "Speichern legt eine Kopie an, das Original bleibt";
+      : "Beim Speichern: Original ersetzen oder zusätzlich speichern";
 
   return (
     <>
@@ -210,6 +217,21 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
             const { doc: d, resolve } = ask;
             setAsk(null);
             resolve(await saveNewNote(d, title, target));
+          }}
+        />
+      )}
+      {choice && session.mode !== "note" && (
+        <SaveChoiceDialog
+          file={session.file}
+          isPdf={session.mode === "pdf"}
+          onCancel={() => {
+            choice.resolve("cancel");
+            setChoice(null);
+          }}
+          onChoose={async (mode) => {
+            const { doc: d, resolve } = choice;
+            setChoice(null);
+            resolve(await saveEdited(d, mode));
           }}
         />
       )}
@@ -282,6 +304,62 @@ function NoteSaveDialog({ initialTarget, onCancel, onSave }: { initialTarget: Jo
           }}
         />
       )}
+    </Sheet>
+  );
+}
+
+/** Nach dem Bearbeiten eines Fotos oder einer PDF: Original ersetzen oder zusätzlich speichern? */
+function SaveChoiceDialog({
+  file,
+  isPdf,
+  onCancel,
+  onChoose,
+}: {
+  file: FileItem;
+  isPdf: boolean;
+  onCancel: () => void;
+  onChoose: (mode: "replace" | "copy") => void;
+}) {
+  // Bearbeitete Fotos werden als JPG gespeichert: Ersetzen geht nur, wenn das Original auch ein JPG ist
+  const canReplace = isPdf || /\.jpe?g$/i.test(file.name);
+  const noun = isPdf ? "PDF" : "Bild";
+  return (
+    <Sheet title="Speichern" onClose={onCancel}>
+      <div className="flex flex-col gap-3 pb-2">
+        <p className="px-1 text-stone-600">
+          Was soll mit <b className="break-all">{file.name}</b> passieren?
+        </p>
+        <button
+          type="button"
+          disabled={!canReplace}
+          onClick={() => onChoose("replace")}
+          className="press flex min-h-20 items-center gap-4 rounded-3xl bg-brand-600 p-4 text-left text-white shadow-lg shadow-brand-600/25 disabled:bg-stone-300 disabled:shadow-none"
+        >
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-white/20">
+            <RefreshCw className="size-7" />
+          </span>
+          <span>
+            <span className="block text-lg font-extrabold">Original ersetzen</span>
+            <span className="text-sm opacity-85">
+              {canReplace
+                ? `Das geänderte ${noun} ersetzt das alte. Die alte Fassung bleibt im OneDrive-Versionsverlauf.`
+                : "Geht bei diesem Bildformat nicht. Bitte zusätzlich speichern."}
+            </span>
+          </span>
+        </button>
+        <button type="button" onClick={() => onChoose("copy")} className="press flex min-h-20 items-center gap-4 rounded-3xl bg-white p-4 text-left shadow-sm">
+          <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sky-100 text-sky-600">
+            <CopyPlus className="size-7" />
+          </span>
+          <span>
+            <span className="block text-lg font-extrabold">Als zusätzliches {noun} speichern</span>
+            <span className="text-sm text-stone-500">Das Original bleibt, das geänderte kommt mit „_bearbeitet“ daneben.</span>
+          </span>
+        </button>
+        <SecondaryButton type="button" onClick={onCancel}>
+          Zurück zum Bearbeiten
+        </SecondaryButton>
+      </div>
     </Sheet>
   );
 }

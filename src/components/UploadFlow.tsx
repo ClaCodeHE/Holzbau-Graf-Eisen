@@ -275,7 +275,6 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   const uploading = phase === "uploading";
   return (
     <Sheet title={uploading ? (running ? "Wird hochgeladen …" : "Hochladen unterbrochen") : plural(items.length, noun[0], noun[1])} onClose={running ? undefined : onClose} full>
-      {inputs}
       <div className="flex flex-col gap-5 pb-4">
         {/* Vorschau */}
         <div className="-mx-5 flex gap-2 overflow-x-auto px-5 pt-1 pb-1">
