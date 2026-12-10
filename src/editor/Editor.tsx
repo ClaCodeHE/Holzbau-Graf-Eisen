@@ -10,7 +10,7 @@ import { flushSync } from "react-dom";
 import { Loader2, Maximize2 } from "lucide-react";
 import type { Doc, EditorMode, ImageItem, Item, Page, Paper, ShapeItem, TextItem } from "./types";
 import { newId } from "./types";
-import { boxOfPts, dist, erase, hitItem, itemBox, itemInLasso, transformItem, unionBox, type Box } from "./geometry";
+import { boxOfPts, dist, erase, hitItem, isLinear, itemBox, itemInLasso, stretchShape, transformItem, unionBox, type Box } from "./geometry";
 import { recognize, snapAngle, type Recognized } from "./recognize";
 import { drawPage, drawShape, drawStroke } from "./render";
 import { FONT_STACK, htmlToParas, isEmptyText, LINE_HEIGHT, mapRuns, parasToHtml } from "./richtext";
@@ -38,7 +38,8 @@ type Gesture =
   | { kind: "erase"; page: number; x: number; y: number; r: number; items: Item[]; changed: boolean }
   | { kind: "lasso"; page: number; pts: number[]; len: number; lastSX: number; lastSY: number }
   | { kind: "move"; page: number; sx: number; sy: number; dx: number; dy: number }
-  | { kind: "scale"; page: number; ax: number; ay: number; bx: number; by: number; s: number }
+  | { kind: "scale"; page: number; ax: number; ay: number; cx: number; cy: number; free: boolean; sx: number; sy: number }
+  | { kind: "endpoint"; page: number; id: string; idx: number; changed: boolean }
   | { kind: "pinch"; d0: number; mx0: number; my0: number; v0: { zoom: number; x: number; y: number } }
   | { kind: "pan"; sx: number; sy: number }
   | { kind: "tap"; page: number; x: number; y: number; sx: number; sy: number; hit?: string }
@@ -262,6 +263,70 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
     return unionBox(chosen.map(itemBox));
   }
 
+  type Handle = { x: number; y: number; end?: number; ax?: number; ay?: number };
+
+  /** Anfasser der Auswahl (Seiten-Koordinaten): Enden bei Linie/Maß, sonst die vier Ecken. */
+  function selectionHandles(): Handle[] {
+    const sel = st.selection;
+    const sb = selectionBox();
+    if (!sel || !sb) return [];
+    const items = liveItemsFor(sel.page) ?? st.pages[sel.page]?.items ?? [];
+    const chosen = items.filter((i) => sel.ids.includes(i.id));
+    if (chosen.length === 1 && isLinear(chosen[0])) {
+      const p = chosen[0].pts;
+      return [
+        { x: p[0], y: p[1], end: 0 },
+        { x: p[2], y: p[3], end: 1 },
+      ];
+    }
+    const x1 = sb.x, y1 = sb.y, x2 = sb.x + sb.w, y2 = sb.y + sb.h;
+    return [
+      { x: x1, y: y1, ax: x2, ay: y2 },
+      { x: x2, y: y1, ax: x1, ay: y2 },
+      { x: x1, y: y2, ax: x2, ay: y1 },
+      { x: x2, y: y2, ax: x1, ay: y1 },
+    ];
+  }
+
+  /** Startet Verschieben/Größe ändern, wenn auf die Auswahl getippt wurde. */
+  function grabSelection(sx: number, sy: number): boolean {
+    const sel = st.selection;
+    const sb = selectionBox();
+    if (!sel || !sb) return false;
+    const r = layout()[sel.page];
+    const v = st.view;
+    const pad = 6 / v.zoom;
+    const hs = selectionHandles();
+    const linear = hs.length === 2;
+    for (const h of hs) {
+      const hx = v.x + (r.x + h.x + (linear ? 0 : Math.sign(h.x - h.ax!) * pad)) * v.zoom;
+      const hy = v.y + (r.y + h.y + (linear ? 0 : Math.sign(h.y - h.ay!) * pad)) * v.zoom;
+      if (dist(sx, sy, hx, hy) > HANDLE + 12) continue;
+      if (h.end !== undefined) {
+        st.gesture = { kind: "endpoint", page: sel.page, id: sel.ids[0], idx: h.end, changed: false };
+      } else {
+        const free = selectedItems().every((i) => i.type === "shape" && !isLinear(i));
+        st.gesture = { kind: "scale", page: sel.page, ax: h.ax!, ay: h.ay!, cx: h.x, cy: h.y, free, sx: 1, sy: 1 };
+      }
+      return true;
+    }
+    const [x, y] = local(sel.page, sx, sy);
+    const items = selectedItems();
+    const single = items.length === 1 && (items[0].type === "stroke" || items[0].type === "shape") ? items[0] : null;
+    const inside = single
+      ? hitItem(single, x, y, 16 / v.zoom)
+      : x >= sb.x - pad && x <= sb.x + sb.w + pad && y >= sb.y - pad && y <= sb.y + sb.h + pad;
+    if (!inside) return false;
+    st.gesture = { kind: "move", page: sel.page, sx, sy, dx: 0, dy: 0 };
+    return true;
+  }
+
+  /** Element an der Stelle finden (oberstes zuerst). */
+  function itemAt(page: number, x: number, y: number) {
+    const tol = 10 / st.view.zoom;
+    return [...st.pages[page].items].reverse().find((i) => hitItem(i, x, y, tol));
+  }
+
   function render() {
     st.raf = 0;
     const canvas = canvasRef.current;
@@ -325,17 +390,26 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       const pad = 6 / z;
       ctx.save();
       ctx.translate(r.x, r.y);
-      ctx.setLineDash([5 / z, 4 / z]);
-      ctx.lineWidth = 1.5 / z;
+      const hs = selectionHandles();
+      const linear = hs.length === 2;
       ctx.strokeStyle = "#2563eb";
-      ctx.strokeRect(sb.x - pad, sb.y - pad, sb.w + pad * 2, sb.h + pad * 2);
-      ctx.setLineDash([]);
-      ctx.beginPath();
-      ctx.arc(sb.x + sb.w + pad, sb.y + sb.h + pad, HANDLE / 2 / z + 2 / z, 0, Math.PI * 2);
-      ctx.fillStyle = "#fff";
-      ctx.fill();
-      ctx.lineWidth = 2.5 / z;
-      ctx.stroke();
+      if (!linear) {
+        ctx.setLineDash([5 / z, 4 / z]);
+        ctx.lineWidth = 1.5 / z;
+        ctx.strokeRect(sb.x - pad, sb.y - pad, sb.w + pad * 2, sb.h + pad * 2);
+        ctx.setLineDash([]);
+      }
+      for (const h of hs) {
+        const hx = h.x + (linear ? 0 : Math.sign(h.x - h.ax!) * pad);
+        const hy = h.y + (linear ? 0 : Math.sign(h.y - h.ay!) * pad);
+        ctx.beginPath();
+        ctx.arc(hx, hy, HANDLE / 2 / z + 2 / z, 0, Math.PI * 2);
+        ctx.fillStyle = linear ? "#2563eb" : "#fff";
+        ctx.fill();
+        ctx.lineWidth = 2.5 / z;
+        ctx.strokeStyle = linear ? "#fff" : "#2563eb";
+        ctx.stroke();
+      }
       ctx.restore();
     }
     positionOverlays(sb);
@@ -358,7 +432,7 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
     }
     const bar = selBarRef.current;
     if (bar) {
-      if (!st.selection || !sb || st.gesture?.kind === "move" || st.gesture?.kind === "scale") {
+      if (!st.selection || !sb || st.gesture?.kind === "move" || st.gesture?.kind === "scale" || st.gesture?.kind === "endpoint") {
         bar.style.visibility = "hidden";
       } else {
         const b = toScreenBox(st.selection.page, sb);
@@ -788,6 +862,16 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       case "draw": {
         clearTimeout(g.timer);
         if (cancel) break;
+        {
+          const b = boxOfPts(g.pts);
+          const hit = !g.snapped && Math.max(b.w, b.h) * st.view.zoom < 5 ? itemAt(g.page, g.pts[0], g.pts[1]) : undefined;
+          if (hit) {
+            // Kurzes Antippen auf etwas Vorhandenes: auswählen statt Punkt malen
+            st.selection = { page: g.page, ids: [hit.id] };
+            bump();
+            break;
+          }
+        }
         const s = st.settings[g.tool];
         const marker = g.tool === "marker" ? { marker: true } : {};
         const width = s.width * st.unit;
@@ -800,9 +884,19 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       case "shape": {
         if (cancel) break;
         const shape = shapeFromGesture(g);
-        if (!shape) break;
+        if (!shape) {
+          const hit = itemAt(g.page, g.x1, g.y1);
+          if (hit) {
+            st.selection = { page: g.page, ids: [hit.id] };
+            bump();
+          }
+          break;
+        }
         const item: ShapeItem = { id: newId(), type: "shape", ...shape };
         addItems(g.page, [item]);
+        // gleich auswählen, damit man es direkt anpassen kann
+        st.selection = { page: g.page, ids: [item.id] };
+        bump();
         if (item.kind === "dimension") openDimPrompt(g.page, item.id, true);
         break;
       }
@@ -826,10 +920,11 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
         break;
       }
       case "move":
-      case "scale": {
+      case "scale":
+      case "endpoint": {
         const live = st.live;
         st.live = null;
-        const moved = g.kind === "move" ? Math.abs(g.dx) + Math.abs(g.dy) > 0 : g.s !== 1;
+        const moved = g.kind === "move" ? Math.abs(g.dx) + Math.abs(g.dy) > 0 : g.kind === "scale" ? g.sx !== 1 || g.sy !== 1 : g.changed;
         if (live && moved && !cancel) setPages(withItems(g.page, () => live.items));
         else invalidate();
         if (g.kind === "move" && st.tool === "text") {
@@ -898,9 +993,14 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       return;
     }
 
+    const tool = st.tool;
+    if (st.selection && tool !== "eraser") {
+      if (grabSelection(sx, sy)) return schedule();
+      st.selection = null;
+      bump();
+    }
     const pi = pageAt(sx, sy);
     const [x, y] = local(pi, sx, sy);
-    const tool = st.tool;
     if (tool === "pen" || tool === "marker") {
       const g: Gesture = { kind: "draw", page: pi, tool, pts: [x, y], anchorX: sx, anchorY: sy, timer: 0, snapped: null };
       st.gesture = g;
@@ -913,23 +1013,6 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       st.gesture = g;
       applyErase(g, x, y);
     } else if (tool === "lasso") {
-      const sel = st.selection;
-      const sb = selectionBox();
-      if (sel && sb) {
-        const b = toScreenBox(sel.page, sb);
-        const pad = 6;
-        const hx = b.x + b.w + pad;
-        const hy = b.y + b.h + pad;
-        if (dist(sx, sy, hx, hy) <= HANDLE + 10) {
-          st.gesture = { kind: "scale", page: sel.page, ax: sb.x, ay: sb.y, bx: sb.x + sb.w, by: sb.y + sb.h, s: 1 };
-          return;
-        }
-        if (sx >= b.x - pad && sx <= b.x + b.w + pad && sy >= b.y - pad && sy <= b.y + b.h + pad) {
-          st.gesture = { kind: "move", page: sel.page, sx, sy, dx: 0, dy: 0 };
-          return;
-        }
-      }
-      st.selection = null;
       st.gesture = { kind: "lasso", page: pi, pts: [x, y], len: 0, lastSX: sx, lastSY: sy };
       bump();
     } else if (tool === "text") {
@@ -1058,10 +1141,40 @@ export function Editor({ mode, title, subtitle, initial, onSave, onClose }: Prop
       }
       case "scale": {
         const [x, y] = local(g.page, sx, sy);
-        const denom = g.bx - g.ax + (g.by - g.ay) || 1;
-        g.s = Math.max(0.05, (x - g.ax + (y - g.ay)) / denom);
+        const vx = g.cx - g.ax;
+        const vy = g.cy - g.ay;
+        if (g.free) {
+          g.sx = Math.abs(vx) > 0.5 ? Math.max(0.05, (x - g.ax) / vx) : 1;
+          g.sy = Math.abs(vy) > 0.5 ? Math.max(0.05, (y - g.ay) / vy) : 1;
+        } else {
+          const s = Math.max(0.05, ((x - g.ax) * vx + (y - g.ay) * vy) / (vx * vx + vy * vy || 1));
+          g.sx = g.sy = s;
+        }
         const sel = st.selection!;
-        st.live = { page: g.page, items: st.pages[g.page].items.map((i) => (sel.ids.includes(i.id) ? transformItem(i, g.ax, g.ay, g.s, 0, 0) : i)) };
+        st.live = {
+          page: g.page,
+          items: st.pages[g.page].items.map((i) =>
+            !sel.ids.includes(i.id) ? i : g.free && i.type === "shape" ? stretchShape(i, g.ax, g.ay, g.sx, g.sy) : transformItem(i, g.ax, g.ay, g.sx, 0, 0),
+          ),
+        };
+        st.sceneDirty = true;
+        break;
+      }
+      case "endpoint": {
+        const [x, y] = local(g.page, sx, sy);
+        st.live = {
+          page: g.page,
+          items: st.pages[g.page].items.map((i) => {
+            if (i.id !== g.id || i.type !== "shape") return i;
+            const p = [...i.pts];
+            const o = 1 - g.idx;
+            const [nx, ny] = snapAngle(p[o * 2], p[o * 2 + 1], x, y);
+            p[g.idx * 2] = nx;
+            p[g.idx * 2 + 1] = ny;
+            return { ...i, pts: p };
+          }),
+        };
+        g.changed = true;
         st.sceneDirty = true;
         break;
       }

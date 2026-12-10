@@ -2,7 +2,7 @@
 
 Web-App (PWA) fürs iPhone und den PC: Kunde und Auftrag wählen, Foto machen oder Datei wählen, und die Datei landet im richtigen OneDrive-Ordner.
 
-**Stand: Schritt 1 – Oberfläche mit Testdaten, plus Bearbeiten, Löschen und Notizen.** Es gibt noch keine Verbindung zu Microsoft. Alle Kunden sind frei erfunden. Beim Neuladen der Seite ist alles wieder wie am Anfang.
+**Stand: Schritt 1 – Oberfläche mit Testdaten, plus Bearbeiten, Löschen und Notizen.** Es gibt noch keine Verbindung zu Microsoft. Alle Kunden sind frei erfunden, Testdateien gibt es keine (man legt beim Ausprobieren selbst welche an). Beim Neuladen der Seite ist alles wieder wie am Anfang.
 
 ## Was die App kann
 
@@ -36,7 +36,7 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/config.ts` | **Kategorien** (Name, Ordnername, Symbol, Farbe) – hier ändern |
 | `src/lib/naming.ts` | Regeln für Dateinamen (`2026-12-08_Musterstraße-5_001.jpg`) |
 | `src/data/source.ts` | Schnittstelle zu den Daten (ab Schritt 2: OneDrive) |
-| `src/data/mockSource.ts` | Testdaten für Schritt 1 |
+| `src/data/mockSource.ts` | Testkunden und -aufträge für Schritt 1 (ohne Dateien) |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |
 | `src/components/UploadFlow.tsx` | Plus-Knopf: Kunde & Auftrag → Foto/Galerie/Datei/Notiz → Kategorie → Hochladen |
 | `src/components/FileActions.tsx` | Menü „Bearbeiten“: Bearbeiten, neue Version hochladen oder Löschen (mit Rückfrage) |

@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { ChevronRight, Clock, HardHat, NotebookPen, SearchX, UserPlus, Users } from "lucide-react";
+import { Camera, ChevronRight, Clock, HardHat, NotebookPen, SearchX, UserPlus, Users } from "lucide-react";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
@@ -7,6 +7,7 @@ import { navigate } from "../lib/router";
 import { getRecentJobs } from "../lib/recent";
 import { RECENT_JOBS_SHOWN } from "../config";
 import { NameDialog } from "../components/NameDialog";
+import { FilePick } from "../components/FilePick";
 import { Empty, ErrorBox, Header, Loading, SearchField, TestBadge, matchesSearch } from "../components/ui";
 
 // Holztöne für die Kunden-Kürzel
@@ -43,7 +44,7 @@ function colorFor(name: string) {
 }
 
 export function Home() {
-  const { version, refresh, toast, newNote } = useApp();
+  const { version, refresh, toast, newNote, openUpload } = useApp();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const { data: customers, error, loading } = useAsync(() => dataSource.listCustomers(), [version]);
@@ -82,18 +83,32 @@ export function Home() {
         }
       />
       <div className="px-4 pb-36">
+        <div className="mt-4 mb-3 flex items-center gap-3">
         {/* Schnelle Notiz: erst schreiben, Kunde und Auftrag erst beim Speichern wählen */}
         <button
           onClick={() => newNote(null)}
-          className="press relative mt-4 mb-3 flex min-h-20 w-full items-center gap-4 overflow-hidden rounded-3xl bg-wood-900 p-4 text-left text-white shadow-lg shadow-wood-900/25"
+          className="press relative flex min-h-20 min-w-0 flex-1 items-center gap-3 overflow-hidden rounded-3xl bg-wood-900 p-3 pr-4 text-left text-white shadow-lg shadow-wood-900/25"
         >
           <Grain />
           <span className="relative grid size-14 shrink-0 place-items-center rounded-2xl bg-brand-500 shadow-md shadow-black/30">
             <NotebookPen className="size-8" />
           </span>
-          <span className="relative min-w-0 flex-1 text-xl font-extrabold">Notiz erstellen</span>
-          <ChevronRight className="relative size-6 shrink-0 text-brand-400" />
+          <span className="relative min-w-0 flex-1 text-lg leading-tight font-extrabold whitespace-nowrap">Notiz erstellen</span>
         </button>
+        {/* Schnell-Foto: Kamera sofort, Kunde und Auftrag danach wählen */}
+        <FilePick
+          accept="image/*"
+          capture="environment"
+          label="Foto aufnehmen"
+          onFiles={(files) => openUpload({ files })}
+          className="press grid size-20 shrink-0 place-items-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-600/30 ring-4 ring-white"
+        >
+          <span className="flex flex-col items-center leading-none">
+            <Camera className="size-8" />
+            <span className="mt-1 text-xs font-bold">Foto</span>
+          </span>
+        </FilePick>
+        </div>
         <div className="sticky top-[calc(4.125rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
           <SearchField value={query} onChange={setQuery} placeholder="Kunde suchen …" />
         </div>

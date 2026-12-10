@@ -24,10 +24,13 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   const { refresh, newNote } = useApp();
   // Ohne vorgewählten Auftrag kommt immer zuerst die Auswahl von Kunde und Auftrag
   const presetJob = preset?.customer && preset.job ? { customer: preset.customer, job: preset.job } : null;
-  const [phase, setPhase] = useState<Phase>(presetJob ? "choose" : "target");
+  const presetFiles = preset?.files ?? [];
   const [items, setItems] = useState<Picked[]>([]);
+  const [phase, setPhase] = useState<Phase>(presetJob ? (presetFiles.length ? "review" : "choose") : "target");
   const [target, setTarget] = useState<JobRef | null>(presetJob);
-  const [categoryId, setCategoryId] = useState<string | null>(preset?.categoryId ?? null);
+  const [categoryId, setCategoryId] = useState<string | null>(
+    preset?.categoryId ?? (presetFiles.length && presetFiles.every(isPhoto) ? PHOTO_CATEGORY_ID : null),
+  );
   const [userChoseCategory, setUserChoseCategory] = useState(!!preset?.categoryId);
   const [picking, setPicking] = useState(false);
   const [status, setStatus] = useState<Record<string, Status>>({});
@@ -41,6 +44,15 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   const itemsRef = useRef(items);
   itemsRef.current = items;
   useEffect(() => () => itemsRef.current.forEach((i) => i.preview && URL.revokeObjectURL(i.preview)), []);
+
+  // Schon gewählte Dateien (Schnell-Foto) übernehmen; Vorschau erst hier erzeugen
+  const seeded = useRef(false);
+  useEffect(() => {
+    if (seeded.current || presetFiles.length === 0) return;
+    seeded.current = true;
+    setItems(presetFiles.map((file) => ({ id: `p${++pickId}`, file, preview: isPhoto(file) ? URL.createObjectURL(file) : undefined })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   // Während des Hochladens warnen, falls die Seite geschlossen wird
   useEffect(() => {

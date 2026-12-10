@@ -1,7 +1,7 @@
 import { createContext, useContext } from "react";
 import type { FileItem, JobRef } from "./types";
 
-export type UploadPreset = Partial<JobRef> & { categoryId?: string };
+export type UploadPreset = Partial<JobRef> & { categoryId?: string; /** schon gewählte Dateien (z. B. Schnell-Foto) */ files?: File[] };
 
 export type AppContextValue = {
   /** Zählt bei jeder Änderung hoch, damit Listen neu laden. */

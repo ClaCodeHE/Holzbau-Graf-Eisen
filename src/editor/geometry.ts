@@ -180,6 +180,16 @@ export function transformItem(item: Item, ax: number, ay: number, s: number, dx:
   }
 }
 
+/** Form frei (getrennt in x und y) strecken, Strichdicke bleibt. */
+export function stretchShape(item: ShapeItem, ax: number, ay: number, sx: number, sy: number): ShapeItem {
+  return { ...item, pts: item.pts.map((v, i) => (i % 2 === 0 ? ax + (v - ax) * sx : ay + (v - ay) * sy)) };
+}
+
+/** Formen mit zwei Endpunkten: Linie, Pfeil, Maß. */
+export function isLinear(item: Item): item is ShapeItem {
+  return item.type === "shape" && (item.kind === "line" || item.kind === "arrow" || item.kind === "dimension");
+}
+
 export function cloneWithNewId<T extends Item>(item: T): T {
   return { ...item, id: newId() };
 }
