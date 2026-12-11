@@ -13,6 +13,8 @@ export type AppContextValue = {
   editFile: (file: FileItem) => void;
   /** Neue Notiz anfangen (Auftrag wird vorgeschlagen, falls bekannt). */
   newNote: (target?: JobRef | null) => void;
+  /** Gewählte, noch nicht hochgeladene Datei bearbeiten; das Ergebnis kommt über onResult zurück. */
+  editLocal: (file: File, onResult: (file: File) => void) => void;
 };
 
 export const AppContext = createContext<AppContextValue | null>(null);

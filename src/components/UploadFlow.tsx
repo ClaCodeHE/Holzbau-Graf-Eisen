@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle, Camera, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText, NotebookPen,
+  AlertCircle, Camera, Pencil, Check, CheckCircle2, ChevronRight, FileUp, FolderOpen, HardHat, Images, Loader2, Plus, RotateCcw, X, FileText, NotebookPen,
 } from "lucide-react";
 import { CATEGORIES, PHOTO_CATEGORY_ID, getCategory } from "../config";
 import { dataSource, type ConflictMode } from "../data/source";
@@ -13,6 +13,7 @@ import type { JobRef } from "../lib/types";
 import { JobPicker } from "./JobPicker";
 import { PrimaryButton, SecondaryButton, Sheet } from "./ui";
 import { FilePick } from "./FilePick";
+import { isEditableLocal } from "../editor/EditorHost";
 
 type Picked = { id: string; file: File; preview?: string };
 type Status = { state: "waiting" | "uploading" | "done" | "error"; progress: number; savedName?: string; error?: string };
@@ -21,7 +22,7 @@ type Phase = "target" | "choose" | "review" | "uploading" | "done";
 let pickId = 0;
 
 export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose: () => void }) {
-  const { refresh, newNote } = useApp();
+  const { refresh, newNote, editLocal } = useApp();
   // Ohne vorgewählten Auftrag kommt immer zuerst die Auswahl von Kunde und Auftrag
   const presetJob = preset?.customer && preset.job ? { customer: preset.customer, job: preset.job } : null;
   const presetFiles = preset?.files ?? [];
@@ -86,6 +87,21 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
     setItems(all);
     if (!userChoseCategory) setCategoryId(all.every((i) => isPhoto(i.file)) ? PHOTO_CATEGORY_ID : null);
     setPhase("review");
+  }
+
+  /** Gewählte Datei vor dem Hochladen bearbeiten; das Ergebnis ersetzt sie in der Liste. */
+  function editItem(id: string) {
+    const it = items.find((i) => i.id === id);
+    if (!it) return;
+    editLocal(it.file, (edited) => {
+      setItems((list) =>
+        list.map((i) => {
+          if (i.id !== id) return i;
+          if (i.preview) URL.revokeObjectURL(i.preview);
+          return { ...i, file: edited, preview: isPhoto(edited) ? URL.createObjectURL(edited) : undefined };
+        }),
+      );
+    });
   }
 
   function removeItem(id: string) {
@@ -301,6 +317,15 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
                     <FileText className="size-8" />
                     <span className="line-clamp-2 text-center text-[10px] leading-tight break-all">{it.file.name}</span>
                   </div>
+                )}
+                {!uploading && !st && isEditableLocal(it.file) && (
+                  <button
+                    onClick={() => editItem(it.id)}
+                    aria-label={`${it.file.name} bearbeiten`}
+                    className="absolute inset-x-1 bottom-1 flex h-8 items-center justify-center gap-1 rounded-full bg-wood-900/80 text-xs font-bold text-white backdrop-blur"
+                  >
+                    <Pencil className="size-3.5" /> Bearbeiten
+                  </button>
                 )}
                 {!uploading && (
                   <button onClick={() => removeItem(it.id)} aria-label="Entfernen" className="absolute top-1 right-1 grid size-8 place-items-center rounded-full bg-black/55 text-white">

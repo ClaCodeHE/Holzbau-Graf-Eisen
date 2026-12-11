@@ -20,7 +20,11 @@ import { editedName, exportAnnotatedPdf, exportImage, exportNotePdf, newNoteDoc,
 
 const Editor = lazy(() => import("./Editor").then((m) => ({ default: m.Editor })));
 
-export type EditRequest = { kind: "file"; file: FileItem } | { kind: "newNote"; target: JobRef | null };
+export type EditRequest =
+  | { kind: "file"; file: FileItem }
+  | { kind: "newNote"; target: JobRef | null }
+  /** Noch nicht hochgeladenes Foto/PDF: das Ergebnis geht zurück in die Hochladen-Liste. */
+  | { kind: "local"; file: File; onResult: (file: File) => void };
 
 type Session =
   | { mode: "image"; file: FileItem; opened: Opened }
@@ -31,6 +35,17 @@ export function isEditable(f: FileItem): boolean {
   return f.isImage || /\.pdf$/i.test(f.name);
 }
 
+/** Kann eine gewählte, noch nicht hochgeladene Datei bearbeitet werden? */
+export function isEditableLocal(f: File): boolean {
+  return f.type.startsWith("image/") || f.type === "application/pdf" || /\.(jpe?g|png|webp|heic|heif|pdf)$/i.test(f.name);
+}
+
+/** Datei-Name mit neuer Endung: "IMG_1.png" → "IMG_1.jpg" */
+function withExt(name: string, ext: string): string {
+  const dot = name.lastIndexOf(".");
+  return `${dot > 0 ? name.slice(0, dot) : name}.${ext}`;
+}
+
 /** "2026-12-09_Aufmaß Terrasse.pdf" → "Aufmaß Terrasse" */
 function noteTitle(fileName: string): string {
   return fileName.replace(/\.pdf$/i, "").replace(/^\d{4}-\d{2}-\d{2}_/, "") || "Notiz";
@@ -39,7 +54,7 @@ function noteTitle(fileName: string): string {
 export function EditorHost({ request, onDone }: { request: EditRequest; onDone: () => void }) {
   const { refresh, toast } = useApp();
   const [session, setSession] = useState<Session | null>(null);
-  const [loading, setLoading] = useState<{ progress?: number } | null>(request.kind === "file" ? {} : null);
+  const [loading, setLoading] = useState<{ progress?: number } | null>(request.kind !== "newNote" ? {} : null);
   const [error, setError] = useState<string | null>(null);
   const [progress, setProgress] = useState<number | null>(null);
   const [ask, setAsk] = useState<{ doc: Doc; resolve: (r: SaveResult) => void } | null>(null);
@@ -54,8 +69,12 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
         setSession({ mode: "note", file: null, doc: newNoteDoc(), target: request.target, title: "" });
         return;
       }
-      const file = request.file;
-      const blob = await dataSource.getFileContent(file);
+      const local = request.kind === "local" ? request.file : null;
+      const file: FileItem =
+        request.kind === "local"
+          ? { id: "local", name: request.file.name, size: request.file.size, modified: new Date().toISOString(), isImage: request.file.type !== "application/pdf" && !/\.pdf$/i.test(request.file.name) }
+          : request.file;
+      const blob: Blob = local ?? (await dataSource.getFileContent(file));
       if (file.isImage || blob.type.startsWith("image/")) {
         const opened = await openImage(blob);
         if (!alive) return opened.release();
@@ -63,7 +82,7 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
         setSession({ mode: "image", file, opened });
       } else if (/\.pdf$/i.test(file.name) || blob.type === "application/pdf") {
         const bytes = await blob.arrayBuffer();
-        const note = await readNote(bytes);
+        const note = local ? null : await readNote(bytes);
         if (!alive) return;
         if (note) {
           setSession({ mode: "note", file, doc: note, target: null, title: noteTitle(file.name) });
@@ -117,6 +136,18 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
     switch (session.mode) {
       case "image":
       case "pdf":
+        if (request.kind === "local") {
+          // Noch nicht hochgeladen: Änderung einfach in die Liste übernehmen
+          const s = session;
+          const onResult = request.onResult;
+          return run(async () => {
+            const blob = s.mode === "image" ? await exportImage(doc) : await exportAnnotatedPdf(s.original, doc);
+            const name = s.mode === "image" ? withExt(s.file.name, "jpg") : s.file.name;
+            onResult(new File([blob], name, { type: blob.type || (s.mode === "image" ? "image/jpeg" : "application/pdf") }));
+            toast("Änderung übernommen – wird beim Hochladen gespeichert");
+            return "close";
+          });
+        }
         return new Promise<SaveResult>((resolve) => setChoice({ doc, resolve }));
       case "note":
         if (session.file) {
@@ -191,7 +222,9 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
         : session.file
           ? "Notiz"
           : "Neue Notiz – Auftrag beim Speichern wählen"
-      : "Beim Speichern: Original ersetzen oder zusätzlich speichern";
+      : request.kind === "local"
+        ? "Noch nicht hochgeladen – Änderung wird übernommen"
+        : "Beim Speichern: Original ersetzen oder zusätzlich speichern";
 
   return (
     <>

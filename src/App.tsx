@@ -25,13 +25,18 @@ export default function App() {
   // Kein automatischer Vorschlag: ohne Auftrag wird er beim Speichern gewählt
   const newNote = useCallback((target?: JobRef | null) => setEdit({ kind: "newNote", target: target ?? null, n: Date.now() }), []);
 
+  const editLocal = useCallback((file: File, onResult: (f: File) => void) => setEdit({ kind: "local", file, onResult, n: Date.now() }), []);
+
   useEffect(() => {
     if (!toastMsg) return;
     const t = setTimeout(() => setToastMsg(null), 3500);
     return () => clearTimeout(t);
   }, [toastMsg]);
 
-  const ctx = useMemo(() => ({ version, refresh, toast, openUpload, editFile, newNote }), [version, refresh, toast, openUpload, editFile, newNote]);
+  const ctx = useMemo(
+    () => ({ version, refresh, toast, openUpload, editFile, newNote, editLocal }),
+    [version, refresh, toast, openUpload, editFile, newNote, editLocal],
+  );
 
   // Der Plus-Knopf schlägt den Auftrag vor, in dem man gerade ist
   const fabPreset: UploadPreset | undefined =
