@@ -5,9 +5,10 @@ import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
 import { navigate } from "../lib/router";
 import { getRecentJobs } from "../lib/recent";
-import { RECENT_JOBS_SHOWN } from "../config";
+import { DATA_SOURCE, RECENT_JOBS_SHOWN } from "../config";
 import { NameDialog } from "../components/NameDialog";
 import { FilePick } from "../components/FilePick";
+import { AccountButton } from "../components/AccountButton";
 import { Empty, ErrorBox, Header, Loading, SearchField, TestBadge, matchesSearch } from "../components/ui";
 
 // Holztöne für die Kunden-Kürzel
@@ -70,7 +71,7 @@ export function Home() {
         logo
         right={
           <div className="flex items-center gap-2">
-            <TestBadge />
+            {DATA_SOURCE === "onedrive" ? <AccountButton /> : <TestBadge />}
             <button
               onClick={() => setCreating(true)}
               aria-label="Neuer Kunde"

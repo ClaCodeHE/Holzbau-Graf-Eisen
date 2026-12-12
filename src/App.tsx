@@ -10,8 +10,17 @@ import { CategoryScreen } from "./screens/CategoryScreen";
 import { UploadFlow } from "./components/UploadFlow";
 import { EditorHost, type EditRequest } from "./editor/EditorHost";
 import type { FileItem, JobRef } from "./lib/types";
+import { DATA_SOURCE } from "./config";
+import { getAccount } from "./lib/auth";
+import { LoginScreen } from "./screens/LoginScreen";
 
-export default function App() {
+export default function App({ authError }: { authError?: string | null }) {
+  // Mit OneDrive: ohne Anmeldung nur der Anmelde-Bildschirm
+  if (DATA_SOURCE === "onedrive" && !getAccount()) return <LoginScreen error={authError} />;
+  return <MainApp />;
+}
+
+function MainApp() {
   const route = useRoute();
   const [version, setVersion] = useState(0);
   const [upload, setUpload] = useState<{ preset?: UploadPreset } | null>(null);

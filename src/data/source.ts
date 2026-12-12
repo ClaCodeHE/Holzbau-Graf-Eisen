@@ -15,6 +15,8 @@
  */
 import type { Customer, CustomerDetail, FileItem, JobDetail, UploadTarget } from "../lib/types";
 import { mockSource } from "./mockSource";
+import { graphSource } from "./graphSource";
+import { DATA_SOURCE } from "../config";
 
 export type Progress = (fraction: number) => void;
 export type ConflictMode = "rename" | "replace";
@@ -47,4 +49,5 @@ export interface DataSource {
   deleteFile(file: FileItem): Promise<void>;
 }
 
-export const dataSource: DataSource = mockSource;
+/** "onedrive" = echtes OneDrive (ab Schritt 2), sonst die eingebauten Testdaten. */
+export const dataSource: DataSource = DATA_SOURCE === "onedrive" ? graphSource : mockSource;

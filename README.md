@@ -2,7 +2,17 @@
 
 Web-App (PWA) fürs iPhone und den PC: Kunde und Auftrag wählen, Foto machen oder Datei wählen, und die Datei landet im richtigen OneDrive-Ordner.
 
-**Stand: Schritt 1 – Oberfläche mit Testdaten, plus Bearbeiten, Löschen und Notizen.** Es gibt noch keine Verbindung zu Microsoft. Alle Kunden sind frei erfunden, Testdateien gibt es keine (man legt beim Ausprobieren selbst welche an). Beim Neuladen der Seite ist alles wieder wie am Anfang.
+**Stand: Schritt 2 – Microsoft-Anmeldung und echtes OneDrive.** Welche Daten die App nutzt, steht in den Umgebungsvariablen (`.env` lokal bzw. bei Vercel):
+
+| Variable | Bedeutung |
+|---|---|
+| `VITE_DATA_SOURCE` | `onedrive` = echtes OneDrive mit Anmeldung, sonst eingebaute Testdaten |
+| `VITE_MSAL_CLIENT_ID` | Anwendungs-ID (Client) aus der App-Registrierung bei Microsoft |
+| `VITE_ONEDRIVE_BASE_FOLDER` | Basisordner ab „Eigene Dateien“, z. B. `Testordner Baustellen App` |
+
+Ohne diese Variablen läuft die App mit Testdaten (frei erfundene Kunden, keine Dateien; beim Neuladen ist alles wieder wie am Anfang). Entwickelt und getestet wird nur mit einem Testordner, nicht mit echten Kundendaten.
+
+**App-Registrierung (Microsoft Entra ID):** Kontotypen „Alle Mandanten von Entra ID und persönliche Microsoft-Konten“, Plattform „Single-Page-Anwendung“ mit der Adresse der App als Umleitungs-URI (ohne `/` am Ende), delegierte Berechtigungen `Files.ReadWrite`, `User.Read`, `offline_access`. Kein Client-Secret.
 
 ## Was die App kann
 
@@ -37,6 +47,9 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/lib/naming.ts` | Regeln für Dateinamen (`2026-12-08_Musterstraße-5_001.jpg`) |
 | `src/data/source.ts` | Schnittstelle zu den Daten (ab Schritt 2: OneDrive) |
 | `src/data/mockSource.ts` | Testkunden und -aufträge für Schritt 1 (ohne Dateien) |
+| `src/data/graphSource.ts` | Echtes OneDrive über Microsoft Graph (ab Schritt 2) |
+| `src/lib/auth.ts` | Microsoft-Anmeldung (MSAL) |
+| `src/screens/LoginScreen.tsx` | Anmelde-Bildschirm |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |
 | `src/components/UploadFlow.tsx` | Plus-Knopf: Kunde & Auftrag → Foto/Galerie/Datei/Notiz → Kategorie → Hochladen |
 | `src/components/FileActions.tsx` | Menü „Bearbeiten“: Bearbeiten, neue Version hochladen oder Löschen (mit Rückfrage) |

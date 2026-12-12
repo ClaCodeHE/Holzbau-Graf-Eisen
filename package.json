@@ -10,6 +10,7 @@
     "typecheck": "tsc -b"
   },
   "dependencies": {
+    "@azure/msal-browser": "^5.31.2",
     "@fontsource/montserrat": "^5.3.1",
     "lucide-react": "^1.70.0",
     "pdf-lib": "^1.17.1",
