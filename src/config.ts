@@ -51,4 +51,4 @@ export function getCategory(id: string): Category | undefined {
 }
 
 /** Datenquelle aus der .env-Datei (Schritt 1: immer Testdaten). */
-export const DATA_SOURCE = (import.meta.env.VITE_DATA_SOURCE as string | undefined) ?? "test";
+export const DATA_SOURCE = ((import.meta.env.VITE_DATA_SOURCE as string | undefined) ?? "test").trim().toLowerCase().replace(/^["']|["']$/g, "");
