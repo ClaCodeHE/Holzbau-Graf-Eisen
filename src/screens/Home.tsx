@@ -9,7 +9,7 @@ import { DATA_SOURCE, RECENT_JOBS_SHOWN } from "../config";
 import { NameDialog } from "../components/NameDialog";
 import { FilePick } from "../components/FilePick";
 import { AccountButton } from "../components/AccountButton";
-import { Empty, ErrorBox, Header, Loading, SearchField, TestBadge, matchesSearch } from "../components/ui";
+import { Empty, ErrorBox, Header, Loading, PrimaryButton, SearchField, TestBadge, matchesSearch } from "../components/ui";
 
 // Holztöne für die Kunden-Kürzel
 const AVATAR_COLORS = [
@@ -145,7 +145,13 @@ export function Home() {
             <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
               <Users className="size-4" /> {query ? `${filtered.length} Treffer` : `Alle Kunden (${sorted.length})`}
             </h2>
-            {filtered.length === 0 ? (
+            {sorted.length === 0 && !query ? (
+              <Empty icon={<Users className="size-9" />} title="Noch keine Kunden" text="Lege den ersten Kunden an. Die App erstellt dafür einen Ordner in OneDrive.">
+                <PrimaryButton onClick={() => setCreating(true)}>
+                  <UserPlus className="size-6" /> Neuer Kunde
+                </PrimaryButton>
+              </Empty>
+            ) : filtered.length === 0 ? (
               <Empty icon={<SearchX className="size-9" />} title="Kein Kunde gefunden" text={`Für „${query}" gibt es keinen Kunden.`} />
             ) : (
               <ul className="flex flex-col gap-2">
