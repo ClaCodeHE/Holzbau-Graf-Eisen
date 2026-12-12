@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FolderOpen, LogOut, UserRound } from "lucide-react";
 import { getAccount, signOut } from "../lib/auth";
 import { BASE_FOLDER } from "../data/graphSource";
+import { BUILD_TIME } from "../config";
 import { SecondaryButton, Sheet } from "./ui";
 
 /** Rundes Symbol mit dem angemeldeten Konto; öffnet Abmelden. */
@@ -43,6 +44,7 @@ export function AccountButton() {
                 <span className="block truncate font-bold">{BASE_FOLDER}</span>
               </span>
             </div>
+            <p className="px-1 text-center text-xs text-stone-400">App-Version vom {BUILD_TIME}</p>
             <SecondaryButton onClick={() => void signOut()}>
               <LogOut className="size-5" /> Abmelden
             </SecondaryButton>

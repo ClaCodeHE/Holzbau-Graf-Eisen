@@ -8,7 +8,7 @@
  *   ersetzt wird nur bei ausdrücklicher Wahl ("replace", alte Fassung bleibt im Versionsverlauf).
  * - Löschen nur einzelner Dateien nach Rückfrage (landet im OneDrive-Papierkorb).
  */
-import { CATEGORIES, getCategory } from "../config";
+import { BUILD_TIME, CATEGORIES, getCategory } from "../config";
 import { getToken } from "../lib/auth";
 import { isImageName } from "../lib/naming";
 import type { Customer, CustomerDetail, FileItem, JobDetail, UploadTarget } from "../lib/types";
@@ -222,7 +222,7 @@ async function missingBaseMessage(): Promise<string> {
   } catch {
     /* egal */
   }
-  return msg;
+  return `${msg} (App-Version vom ${BUILD_TIME})`;
 }
 
 const same = (a: string, b: string) => a.toLocaleLowerCase("de") === b.toLocaleLowerCase("de");

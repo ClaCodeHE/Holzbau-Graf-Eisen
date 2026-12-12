@@ -50,5 +50,8 @@ export function getCategory(id: string): Category | undefined {
   return CATEGORIES.find((c) => c.id === id);
 }
 
+/** Wann diese Version gebaut wurde, z. B. "12.12.2026, 18:05". */
+export const BUILD_TIME = new Date(__BUILD_TIME__).toLocaleString("de-DE", { dateStyle: "medium", timeStyle: "short", timeZone: "Europe/Berlin" });
+
 /** Datenquelle aus der .env-Datei (Schritt 1: immer Testdaten). */
 export const DATA_SOURCE = ((import.meta.env.VITE_DATA_SOURCE as string | undefined) ?? "test").trim().toLowerCase().replace(/^["']|["']$/g, "");
