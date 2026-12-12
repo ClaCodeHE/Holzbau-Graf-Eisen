@@ -205,6 +205,26 @@ function folderOf(categoryId: string): string {
   return c.folder;
 }
 
+/** Hilfe, wenn der Basisordner fehlt: zeigt, welche Ordner es in "Eigene Dateien" gibt. */
+async function missingBaseMessage(): Promise<string> {
+  let msg = `Der Ordner „${BASE_FOLDER}" wurde in deinem OneDrive nicht gefunden.`;
+  try {
+    const me = await graph<{ userPrincipalName?: string; mail?: string }>("/me?$select=userPrincipalName,mail");
+    const who = me.mail || me.userPrincipalName;
+    if (who) msg += ` Angemeldet als: ${who}.`;
+  } catch {
+    /* egal */
+  }
+  try {
+    const root = await graph<{ value: DriveItem[] }>("/me/drive/root/children?$top=200&$select=name,folder");
+    const names = root.value.filter((i) => i.folder).map((i) => `„${i.name}"`);
+    msg += names.length ? ` Ordner direkt in „Eigene Dateien": ${names.join(", ")}.` : ` In „Eigene Dateien" gibt es keine Ordner.`;
+  } catch {
+    /* egal */
+  }
+  return msg;
+}
+
 const same = (a: string, b: string) => a.toLocaleLowerCase("de") === b.toLocaleLowerCase("de");
 
 export const graphSource: DataSource = {
@@ -214,7 +234,7 @@ export const graphSource: DataSource = {
     try {
       return folders(await children([])).map((f) => ({ name: f.name, modified: f.lastModifiedDateTime }));
     } catch (e) {
-      if (e instanceof GraphError && e.status === 404) throw new Error(`Der Ordner „${BASE_FOLDER}" wurde in deinem OneDrive nicht gefunden.`);
+      if (e instanceof GraphError && e.status === 404) throw new Error(await missingBaseMessage());
       throw e;
     }
   },
