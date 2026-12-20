@@ -1,0 +1,37 @@
+# Plan: Mitarbeiter-Bereich (Fotos senden + Zeiterfassung)
+
+Stand: 20.12.2026 – beschlossen, Umsetzung nach Abschluss der Baustellen-App (Schritt 2).
+
+## Funktionen
+
+**Mitarbeiter** (Anmeldung mit E-Mail + 6-stelligem Code, kein Microsoft-Konto)
+- Stunden eintragen: Tag, Baustelle, Beginn, Ende, Pause, Notiz; eigene Woche/Monat ansehen
+- Fotos senden: Baustelle wählen, Foto (mit Editor), Senden
+- „Andere Baustelle“ mit Notiz, wenn sie nicht in der Liste steht
+- Sieht nur eigene Einträge und freigegebene Baustellen-Namen, nie OneDrive
+
+**Chef** (Microsoft-Anmeldung wie bisher + Chef-Zugang zur Datenbank)
+- Mitarbeiter einladen / sperren
+- Aufträge „für Mitarbeiter sichtbar“ schalten, „abgeschlossen“ blendet aus
+- Foto-Briefkasten: beim Öffnen der App automatisch in OneDrive einsortieren
+  (Kunde/Auftrag/Bilder, richtige Namen, nie überschreiben), danach aus dem Briefkasten löschen
+- „Bitte zuordnen“ für Einträge ohne Baustelle
+- Zeiterfassung: Übersicht je Mitarbeiter, Woche/Monat, Baustelle
+- Monats-Export als Excel nach OneDrive (Zeiterfassung/JJJJ/JJJJ-MM_Stunden.xlsx)
+
+## Technik
+- Eine App, zwei Rollen. Gemeinsame Mitte: Supabase (EU-Region), Datenbank + Speicher.
+- Rechte per Row Level Security: Mitarbeiter nur eigene Zeilen, Chef alles.
+- In die Datenbank kommen von OneDrive nur Auftragsname, Kurzname Kunde und Ordnerpfad.
+- Kein Generalschlüssel zum OneDrive auf einem Server; ins OneDrive schreibt nur die Chef-App.
+- Änderungen an Stunden werden protokolliert (wer, wann, was).
+- Öffentliche Einstellungen bei Vercel: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+  Der geheime "service_role"-Schlüssel kommt nie in die App.
+
+## Reihenfolge
+0. Baustellen-App mit Test-OneDrive fertig testen; Bruder testet mit eigenem Konto.
+1. Supabase-Projekt anlegen, Datenbank-Tabellen und Rechte einrichten.
+2. Rollen + Anmeldung (Chef, Mitarbeiter), Mitarbeiter einladen/sperren, Baustellen freigeben.
+3. Foto-Briefkasten (senden + automatisch einsortieren).
+4. Zeiterfassung + Übersicht + Excel-Export.
+5. Test mit 1 Mitarbeiter (parallel weiter auf Papier), dann alle.
