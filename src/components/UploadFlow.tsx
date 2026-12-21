@@ -273,24 +273,25 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
           <div className="animate-pop grid size-28 place-items-center rounded-full bg-emerald-500 text-white shadow-xl shadow-emerald-500/30">
             <Check className="size-16" strokeWidth={3} />
           </div>
-          <h2 className="mt-6 text-3xl font-extrabold">Gespeichert!</h2>
+          <h2 className="mt-6 text-3xl font-extrabold">{dataSource.writeOnly ? "Gesendet!" : "Gespeichert!"}</h2>
           <p className="mt-2 text-lg text-stone-600">
             {plural(doneCount, noun[0], noun[1])} in <b>{target?.job}</b> › <b>{cat?.label}</b>
           </p>
           <p className="text-stone-500">{target?.customer}</p>
+          {dataSource.writeOnly && <p className="mt-3 text-sm text-stone-500">Der Chef bekommt es automatisch in seinen Ordner.</p>}
           <div className="mt-8 flex w-full flex-col gap-3">
             <PrimaryButton onClick={startOver}>
               <Plus className="size-6" /> Noch mehr hinzufügen
             </PrimaryButton>
-            <div className="grid grid-cols-2 gap-3">
-              <SecondaryButton
+            <div className={`grid gap-3 ${dataSource.writeOnly ? "" : "grid-cols-2"}`}>
+              {!dataSource.writeOnly && <SecondaryButton
                 onClick={() => {
                   if (target && categoryId) navigate({ name: "category", customer: target.customer, job: target.job, category: categoryId });
                   onClose();
                 }}
               >
                 <FolderOpen className="size-5" /> Ansehen
-              </SecondaryButton>
+              </SecondaryButton>}
               <SecondaryButton onClick={onClose}>Fertig</SecondaryButton>
             </div>
           </div>
@@ -423,7 +424,7 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
               </div>
             </section>
 
-            {target && categoryId && plannedNames.length > 0 && (
+            {target && categoryId && plannedNames.length > 0 && !dataSource.writeOnly && (
               <p className="px-1 text-sm text-stone-500">
                 Wird gespeichert als <span className="font-mono text-stone-700">{plannedNames[0]}</span>
                 {plannedNames.length > 1 && ` und ${plannedNames.length - 1} weitere`} · {formatSize(items.reduce((s, i) => s + i.file.size, 0))}
@@ -437,7 +438,7 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
       <div className="sticky bottom-0 -mx-5 bg-gradient-to-t from-brand-50 via-brand-50 to-brand-50/0 px-5 pt-4">
         {!uploading && (
           <PrimaryButton className="w-full" disabled={!target || !categoryId} onClick={() => upload()}>
-            {!target ? "Erst Auftrag wählen" : !categoryId ? "Erst Kategorie wählen" : `${plural(items.length, noun[0], noun[1])} hochladen`}
+            {!target ? "Erst Auftrag wählen" : !categoryId ? "Erst Kategorie wählen" : `${plural(items.length, noun[0], noun[1])} ${dataSource.writeOnly ? "senden" : "hochladen"}`}
           </PrimaryButton>
         )}
         {uploading && !running && failedCount > 0 && (

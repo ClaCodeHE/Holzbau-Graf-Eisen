@@ -1,11 +1,14 @@
-import { useState } from "react";
-import { Ban, Check, ChevronRight, Copy, Crown, EyeOff, HardHat, KeyRound, LogOut, RotateCcw, Share2, UserPlus, Users } from "lucide-react";
+import { useEffect, useState } from "react";
+import { Ban, Check, Inbox, Loader2, TriangleAlert, ChevronRight, Copy, Crown, EyeOff, HardHat, KeyRound, LogOut, RotateCcw, Share2, UserPlus, Users } from "lucide-react";
 import { team, teamSignOut, setTeamMe, useTeamMe, normEmail, type StaffMember } from "../data/team";
 import { useAsync } from "../lib/useAsync";
 import { useApp } from "../lib/appContext";
 import { navigate } from "../lib/router";
 import { Empty, ErrorBox, Header, Loading, PrimaryButton, SecondaryButton, Sheet } from "../components/ui";
 import { TeamLogin } from "../components/TeamLogin";
+import { importInbox, INBOX_EVENT } from "../lib/inboxImport";
+import { getCategory } from "../config";
+import { plural } from "../lib/format";
 
 const fmtDate = (iso: string) => new Date(iso).toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
 
@@ -83,7 +86,9 @@ function ChefTeam({ email }: { email: string }) {
         }
       />
       <div className="px-4 pb-16">
-        <section className="mt-4">
+        <InboxSection staff={staff.data ?? []} />
+
+        <section className="mt-8">
           <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
             <Users className="size-4" /> Mitarbeiter
           </h2>
@@ -423,5 +428,98 @@ function CodeSheet({ code, member, onClose }: { code: string; member: { name: st
         <p className="px-1 text-center text-xs text-stone-400">Der Code wird nur jetzt angezeigt. Bei Bedarf einfach einen neuen erstellen.</p>
       </div>
     </Sheet>
+  );
+}
+
+const fmtWhen = (iso: string) =>
+  new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/** Briefkasten: was Mitarbeiter gesendet haben und wohin es einsortiert wurde. */
+function InboxSection({ staff }: { staff: StaffMember[] }) {
+  const { toast, refresh } = useApp();
+  const [version, setVersion] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const pending = useAsync(() => team.pending(), [version]);
+  const recent = useAsync(() => team.recent(), [version]);
+  const nameOf = (email: string) => staff.find((s) => s.email === email)?.name ?? email;
+
+  // Nach automatischem Einsortieren neu laden
+  useEffect(() => {
+    const on = () => setVersion((v) => v + 1);
+    window.addEventListener(INBOX_EVENT, on);
+    return () => window.removeEventListener(INBOX_EVENT, on);
+  }, []);
+
+  const waiting = pending.data ?? [];
+  const withError = waiting.filter((i) => i.error);
+
+  return (
+    <section className="mt-4">
+      <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
+        <Inbox className="size-4" /> Briefkasten
+      </h2>
+      <div className="rounded-2xl bg-white p-4 shadow-sm">
+        {pending.error ? (
+          <p className="text-red-800">{pending.error}</p>
+        ) : !pending.data ? (
+          <p className="text-stone-500">Lädt …</p>
+        ) : waiting.length === 0 ? (
+          <p className="text-stone-600">Alles einsortiert. Neue Dateien von Mitarbeitern landen automatisch in deinen Ordnern, sobald du die App öffnest.</p>
+        ) : (
+          <>
+            <p className="font-bold">{plural(waiting.length, "Datei wartet", "Dateien warten")} aufs Einsortieren.</p>
+            {withError.length > 0 && (
+              <p className="mt-1 flex items-start gap-2 text-sm text-red-800">
+                <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Letzter Fehler: {withError[0].error}
+              </p>
+            )}
+            <PrimaryButton
+              className="mt-3 w-full"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                try {
+                  const r = await importInbox();
+                  toast(r.done ? `${plural(r.done, "Datei", "Dateien")} einsortiert` : "Nichts einsortiert – bitte später nochmal");
+                  refresh();
+                } catch (e) {
+                  toast(e instanceof Error ? e.message : String(e));
+                } finally {
+                  setBusy(false);
+                  setVersion((v) => v + 1);
+                }
+              }}
+            >
+              {busy ? <Loader2 className="size-6 animate-spin" /> : <Inbox className="size-6" />} Jetzt einsortieren
+            </PrimaryButton>
+          </>
+        )}
+      </div>
+
+      {recent.data && recent.data.length > 0 && (
+        <>
+          <h3 className="mt-4 mb-2 px-1 text-sm font-bold text-stone-500">Zuletzt eingegangen</h3>
+          <ul className="flex flex-col gap-2">
+            {recent.data.map((i) => (
+              <li key={i.id}>
+                <button
+                  onClick={() => i.customer && i.job && navigate({ name: "category", customer: i.customer, job: i.job, category: i.category })}
+                  className="press flex w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm"
+                >
+                  <Check className="size-5 shrink-0 text-green-700" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{i.onedriveName ?? i.fileName}</span>
+                    <span className="block truncate text-sm text-stone-500">
+                      {nameOf(i.userEmail)} · {i.job ?? "?"} › {getCategory(i.category)?.label ?? i.category} · {fmtWhen(i.doneAt ?? i.createdAt)}
+                    </span>
+                  </span>
+                  <ChevronRight className="size-5 shrink-0 text-stone-300" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </section>
   );
 }

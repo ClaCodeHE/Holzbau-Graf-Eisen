@@ -73,13 +73,16 @@ export function JobPicker({
       )}
 
       <div className="mb-2 flex items-center justify-between px-1">
-        <h3 className="text-sm font-bold tracking-wide text-stone-500 uppercase">Alle Kunden</h3>
-        <button onClick={() => setDialog({ kind: "customer" })} className="press flex items-center gap-1.5 rounded-full px-3 py-2 font-bold text-brand-700 hover:bg-brand-100">
+        <h3 className="text-sm font-bold tracking-wide text-stone-500 uppercase">{dataSource.writeOnly ? "Freigegebene Baustellen" : "Alle Kunden"}</h3>
+        {!dataSource.writeOnly && <button onClick={() => setDialog({ kind: "customer" })} className="press flex items-center gap-1.5 rounded-full px-3 py-2 font-bold text-brand-700 hover:bg-brand-100">
           <UserPlus className="size-5" /> Neuer Kunde
-        </button>
+        </button>}
       </div>
       {loading && !customers && <Loading />}
       {error && <ErrorBox message={error} />}
+      {dataSource.writeOnly && customers?.length === 0 && (
+        <p className="px-1 text-stone-500">Noch keine Baustelle freigegeben. Bitte beim Chef melden.</p>
+      )}
       <ul className="flex flex-col gap-2">
         {filtered.map((c) => (
           <li key={c.name} className="overflow-hidden rounded-2xl bg-white shadow-sm">
@@ -160,16 +163,16 @@ function CustomerJobs({
     );
   return (
     <div className="flex flex-col gap-2 border-t border-stone-100 bg-stone-50 p-2">
-      {data.jobs.length === 0 && <p className="px-2 pt-1 text-sm text-stone-500">Dieser Kunde hat noch keinen Auftrag. Lege zuerst einen an.</p>}
+      {data.jobs.length === 0 && !dataSource.writeOnly && <p className="px-2 pt-1 text-sm text-stone-500">Dieser Kunde hat noch keinen Auftrag. Lege zuerst einen an.</p>}
       {data.jobs.map((j) => (
         <JobRow key={j.name} job={j.name} selected={isCurrent({ customer, job: j.name })} onClick={() => onPick({ customer, job: j.name })} />
       ))}
-      <button
+      {!dataSource.writeOnly && <button
         onClick={() => onNewJob(data.jobs.map((j) => j.name))}
         className="press flex min-h-14 items-center gap-3 rounded-xl border-2 border-dashed border-brand-200 px-3 font-bold text-brand-700"
       >
         <FolderPlus className="size-6" /> Neuer Auftrag
-      </button>
+      </button>}
     </div>
   );
 }

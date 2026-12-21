@@ -24,6 +24,11 @@ export type ConflictMode = "rename" | "replace";
 export interface DataSource {
   /** Kurzer Hinweis für die Oberfläche, z. B. "Testdaten". */
   label: string;
+  /**
+   * Nur senden, nichts lesen (Mitarbeiter): keine Dateilisten, keine neuen Kunden/Aufträge,
+   * Dateien gehen in den Briefkasten und der Chef sortiert sie ein.
+   */
+  writeOnly?: boolean;
   listCustomers(): Promise<Customer[]>;
   getCustomer(customer: string): Promise<CustomerDetail>;
   getJob(customer: string, job: string): Promise<JobDetail>;
@@ -49,5 +54,14 @@ export interface DataSource {
   deleteFile(file: FileItem): Promise<void>;
 }
 
-/** "onedrive" = echtes OneDrive (ab Schritt 2), sonst die eingebauten Testdaten. */
-export const dataSource: DataSource = DATA_SOURCE === "onedrive" ? graphSource : mockSource;
+/** Datenquelle des Chefs: "onedrive" = echtes OneDrive, sonst die eingebauten Testdaten. */
+export const chefSource: DataSource = DATA_SOURCE === "onedrive" ? graphSource : mockSource;
+
+/**
+ * Die aktuell benutzte Datenquelle. Für Mitarbeiter wird auf den Briefkasten
+ * umgeschaltet (setDataSource), dann sieht die ganze Oberfläche nur diesen.
+ */
+export let dataSource: DataSource = chefSource;
+export function setDataSource(ds: DataSource) {
+  dataSource = ds;
+}

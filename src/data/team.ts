@@ -20,7 +20,27 @@ export type StaffMember = {
   /** Bis wann der offene Einladungscode gilt (ISO), sonst null. */
   inviteExpires: string | null;
 };
-export type SharedJob = { customer: string; job: string; visible: boolean; done: boolean };
+export type SharedJob = { id: string; customer: string; job: string; visible: boolean; done: boolean };
+
+/** Eine Datei im Briefkasten (von Mitarbeitern gesendet, wartet aufs Einsortieren). */
+export type InboxItem = {
+  id: string;
+  userEmail: string;
+  customer: string | null;
+  job: string | null;
+  category: string;
+  fileName: string;
+  contentType: string;
+  size: number;
+  status: "neu" | "in_arbeit" | "erledigt";
+  createdAt: string;
+  doneAt: string | null;
+  onedriveName: string | null;
+  error: string | null;
+  storagePath: string;
+};
+
+export type SendArgs = { customer: string; job: string; categoryId: string; file: Blob; fileName: string; onProgress: (f: number) => void };
 
 export interface TeamSource {
   mock: boolean;
@@ -38,6 +58,23 @@ export interface TeamSource {
   /** Mitarbeiter: freigegebene offene Baustellen. Chef: alle eingetragenen. */
   jobs(): Promise<SharedJob[]>;
   setJobVisible(customer: string, job: string, visible: boolean): Promise<void>;
+
+  // ---- Briefkasten ----
+  /** Mitarbeiter (und Chef): Datei für eine Baustelle in den Briefkasten legen. */
+  send(args: SendArgs): Promise<InboxItem>;
+  /** Mitarbeiter: zuletzt gesendete eigene Dateien. */
+  mySent(): Promise<InboxItem[]>;
+  /** Chef: Dateien, die einsortiert werden müssen. */
+  pending(): Promise<InboxItem[]>;
+  /** Chef: Datei zum Einsortieren reservieren (damit nicht zwei Geräte dieselbe nehmen). */
+  claim(item: InboxItem): Promise<boolean>;
+  download(item: InboxItem): Promise<Blob>;
+  /** Chef: eingeordnet → als erledigt markieren und aus dem Briefkasten löschen. */
+  finish(item: InboxItem, onedriveName: string): Promise<void>;
+  /** Chef: Einsortieren fehlgeschlagen → später nochmal. */
+  release(item: InboxItem, error: string): Promise<void>;
+  /** Chef: zuletzt eingegangene Dateien. */
+  recent(): Promise<InboxItem[]>;
 }
 
 const URL_ = ((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? "").trim().replace(/^["']|["']$/g, "");
@@ -230,7 +267,7 @@ const supabaseSource: TeamSource = {
   },
 
   async jobs() {
-    const { data, error } = await sb().from("jobs").select("customer,job,visible,done").order("customer").order("job");
+    const { data, error } = await sb().from("jobs").select("id,customer,job,visible,done").order("customer").order("job");
     if (error) fail(error);
     return data as SharedJob[];
   },
@@ -239,7 +276,137 @@ const supabaseSource: TeamSource = {
     const { error } = await sb().from("jobs").upsert({ customer, job, visible }, { onConflict: "customer,job" });
     if (error) fail(error);
   },
+
+  async send({ customer, job, categoryId, file, fileName, onProgress }) {
+    const { data: s } = await sb().auth.getSession();
+    const session = s.session;
+    if (!session) throw new Error("Bitte neu anmelden.");
+    const { data: jobRow, error: jErr } = await sb().from("jobs").select("id").eq("customer", customer).eq("job", job).maybeSingle();
+    if (jErr) fail(jErr);
+    if (!jobRow) throw new Error("Diese Baustelle ist nicht (mehr) freigegeben.");
+    const ext = (/\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1] ?? "bin").toLowerCase();
+    const path = `${session.user.id}/${crypto.randomUUID()}.${ext}`;
+    const type = file.type || "application/octet-stream";
+    await uploadWithProgress(`${URL_}/storage/v1/object/eingang/${path}`, session.access_token, file, type, onProgress);
+    const { data, error } = await sb()
+      .from("inbox_photos")
+      .insert({ job_id: jobRow.id, category: categoryId, storage_path: path, file_name: fileName, content_type: type, size: file.size })
+      .select(INBOX_COLS)
+      .single();
+    if (error) fail(error);
+    return toInbox(data);
+  },
+
+  async mySent() {
+    const { data, error } = await sb().from("inbox_photos").select(INBOX_COLS).order("created_at", { ascending: false }).limit(15);
+    if (error) fail(error);
+    return (data ?? []).map(toInbox);
+  },
+
+  async pending() {
+    const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data, error } = await sb()
+      .from("inbox_photos")
+      .select(INBOX_COLS)
+      .or(`status.eq.neu,and(status.eq.in_arbeit,claimed_at.lt."${stale}")`)
+      .order("created_at")
+      .limit(50);
+    if (error) fail(error);
+    return (data ?? []).map(toInbox);
+  },
+
+  async claim(item) {
+    const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const { data, error } = await sb()
+      .from("inbox_photos")
+      .update({ status: "in_arbeit", claimed_at: new Date().toISOString() })
+      .eq("id", item.id)
+      .or(`status.eq.neu,and(status.eq.in_arbeit,claimed_at.lt."${stale}")`)
+      .select("id");
+    if (error) fail(error);
+    return (data ?? []).length === 1;
+  },
+
+  async download(item) {
+    const { data, error } = await sb().storage.from("eingang").download(item.storagePath);
+    if (error || !data) fail(error ?? new Error("Datei im Briefkasten nicht gefunden."));
+    return data;
+  },
+
+  async finish(item, onedriveName) {
+    const { error } = await sb()
+      .from("inbox_photos")
+      .update({ status: "erledigt", done_at: new Date().toISOString(), onedrive_name: onedriveName, error: null })
+      .eq("id", item.id);
+    if (error) fail(error);
+    // Datei aus dem Briefkasten löschen (liegt jetzt in OneDrive)
+    await sb().storage.from("eingang").remove([item.storagePath]);
+  },
+
+  async release(item, message) {
+    await sb().from("inbox_photos").update({ status: "neu", claimed_at: null, error: message.slice(0, 500) }).eq("id", item.id);
+  },
+
+  async recent() {
+    const { data, error } = await sb()
+      .from("inbox_photos")
+      .select(INBOX_COLS)
+      .eq("status", "erledigt")
+      .order("done_at", { ascending: false })
+      .limit(20);
+    if (error) fail(error);
+    return (data ?? []).map(toInbox);
+  },
 };
+
+const INBOX_COLS =
+  "id,user_email,category,file_name,content_type,size,status,created_at,done_at,onedrive_name,error,storage_path,jobs(customer,job)";
+
+function toInbox(r: Record<string, unknown>): InboxItem {
+  const j = (Array.isArray(r.jobs) ? r.jobs[0] : r.jobs) as { customer?: string; job?: string } | null;
+  return {
+    id: String(r.id),
+    userEmail: String(r.user_email),
+    customer: j?.customer ?? null,
+    job: j?.job ?? null,
+    category: String(r.category),
+    fileName: String(r.file_name),
+    contentType: String(r.content_type ?? ""),
+    size: Number(r.size ?? 0),
+    status: r.status as InboxItem["status"],
+    createdAt: String(r.created_at),
+    doneAt: (r.done_at as string | null) ?? null,
+    onedriveName: (r.onedrive_name as string | null) ?? null,
+    error: (r.error as string | null) ?? null,
+    storagePath: String(r.storage_path),
+  };
+}
+
+/** Hochladen in den Briefkasten-Speicher mit Fortschrittsanzeige. */
+function uploadWithProgress(url: string, token: string, body: Blob, type: string, onProgress: (f: number) => void): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", url);
+    xhr.setRequestHeader("Authorization", `Bearer ${token}`);
+    xhr.setRequestHeader("apikey", KEY);
+    xhr.setRequestHeader("Content-Type", type);
+    xhr.setRequestHeader("x-upsert", "false");
+    xhr.upload.onprogress = (e) => e.lengthComputable && onProgress(Math.min(0.98, e.loaded / e.total));
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) return resolve();
+      let msg = `Fehler ${xhr.status}`;
+      try {
+        msg = (JSON.parse(xhr.responseText) as { message?: string }).message ?? msg;
+      } catch {
+        /* keine Details */
+      }
+      if (xhr.status === 413 || /maximum allowed size|too large/i.test(msg)) msg = "Die Datei ist zu groß (höchstens 50 MB).";
+      reject(new Error(msg));
+    };
+    xhr.onerror = () => reject(new Error(OFFLINE));
+    xhr.send(body);
+  });
+}
 
 // ---------------------------------------------------------------------------
 // Testdaten (VITE_SUPABASE_URL=mock): Anmeldung mit Passwort "test1234"
@@ -253,8 +420,19 @@ const mockStaff: MockStaff[] = [
   { email: "eva@test.de", name: "Eva Beispiel", role: "mitarbeiter", active: true, hasAccount: false, inviteExpires: new Date(Date.now() + 5 * day).toISOString(), code: "TEST2345" },
 ];
 const mockJobs: SharedJob[] = [
-  { customer: "Familie Mustermann", job: "Gartenweg 12 – Carport", visible: true, done: false },
-  { customer: "Beispiel GmbH", job: "Hallendach", visible: true, done: false },
+  { id: "j1", customer: "Familie Mustermann", job: "Gartenweg 12 – Carport", visible: true, done: false },
+  { id: "j2", customer: "Beispiel GmbH", job: "Hallendach", visible: true, done: false },
+];
+// Briefkasten mit einem Beispiel-Foto von Max (kleines PNG)
+const MOCK_PNG =
+  "iVBORw0KGgoAAAANSUhEUgAAAEAAAAAwCAIAAAAuKetIAAAAcklEQVR42u3YMQ2AMBCG0UIaTOACT+hASD1hhZ0JBZSN6yXvX1l46TfddB1ryby5JB8AAABA7Orbh63do/3ruS8SSpRQ/+H+XD9mCQEAAAAAAAAAAAAAAAAAAAAAAETs+7Q44JlaQikSCj9KSwgAACDFHmhUCvEDt7ucAAAAAElFTkSuQmCC";
+const mockFiles = new Map<string, Blob>([["max/beispiel.png", new Blob([Uint8Array.from(atob(MOCK_PNG), (c) => c.charCodeAt(0))], { type: "image/png" })]]);
+const mockInbox: InboxItem[] = [
+  {
+    id: "i1", userEmail: "max@test.de", customer: "Familie Mustermann", job: "Gartenweg 12 – Carport", category: "bilder",
+    fileName: "IMG_0001.png", contentType: "image/png", size: 200, status: "neu", createdAt: new Date().toISOString(),
+    doneAt: null, onedriveName: null, error: null, storagePath: "max/beispiel.png",
+  },
 ];
 const wait = () => new Promise((r) => setTimeout(r, 250));
 function mockCode() {
@@ -364,7 +542,60 @@ const mockTeamSource: TeamSource = {
     mockRequireChef();
     const j = mockJobs.find((x) => x.customer === customer && x.job === job);
     if (j) j.visible = visible;
-    else mockJobs.push({ customer, job, visible, done: false });
+    else mockJobs.push({ id: `j${mockJobs.length + 1}`, customer, job, visible, done: false });
+  },
+  async send({ customer, job, categoryId, file, fileName, onProgress }) {
+    const me = mockStaff.find((s) => s.email === mockSessionEmail() && s.active && s.hasAccount);
+    if (!me) throw new Error("Bitte neu anmelden.");
+    const j = mockJobs.find((x) => x.customer === customer && x.job === job && (me.role === "chef" || (x.visible && !x.done)));
+    if (!j) throw new Error("Diese Baustelle ist nicht (mehr) freigegeben.");
+    for (const p of [0.3, 0.7, 1]) {
+      await new Promise((r) => setTimeout(r, 120));
+      onProgress(p);
+    }
+    const path = `${me.email}/${crypto.randomUUID()}`;
+    mockFiles.set(path, file);
+    const item: InboxItem = {
+      id: crypto.randomUUID(), userEmail: me.email, customer, job, category: categoryId, fileName, contentType: file.type,
+      size: file.size, status: "neu", createdAt: new Date().toISOString(), doneAt: null, onedriveName: null, error: null, storagePath: path,
+    };
+    mockInbox.push(item);
+    return { ...item };
+  },
+  async mySent() {
+    await wait();
+    const email = mockSessionEmail();
+    return mockInbox.filter((i) => i.userEmail === email).reverse().slice(0, 15).map((i) => ({ ...i }));
+  },
+  async pending() {
+    await wait();
+    mockRequireChef();
+    return mockInbox.filter((i) => i.status === "neu").map((i) => ({ ...i }));
+  },
+  async claim(item) {
+    const i = mockInbox.find((x) => x.id === item.id);
+    if (!i || i.status !== "neu") return false;
+    i.status = "in_arbeit";
+    return true;
+  },
+  async download(item) {
+    const b = mockFiles.get(item.storagePath);
+    if (!b) throw new Error("Datei im Briefkasten nicht gefunden.");
+    return b;
+  },
+  async finish(item, onedriveName) {
+    const i = mockInbox.find((x) => x.id === item.id);
+    if (i) Object.assign(i, { status: "erledigt", doneAt: new Date().toISOString(), onedriveName, error: null });
+    mockFiles.delete(item.storagePath);
+  },
+  async release(item, message) {
+    const i = mockInbox.find((x) => x.id === item.id);
+    if (i) Object.assign(i, { status: "neu", error: message });
+  },
+  async recent() {
+    await wait();
+    mockRequireChef();
+    return mockInbox.filter((i) => i.status === "erledigt").reverse().map((i) => ({ ...i }));
   },
 };
 

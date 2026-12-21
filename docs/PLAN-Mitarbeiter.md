@@ -33,7 +33,9 @@ danach dauerhaft angemeldet; Passwort im iPhone-Schlüsselbund. Keine E-Mails n�
 0. Baustellen-App mit Test-OneDrive fertig testen; Bruder testet mit eigenem Konto.
 1. Supabase-Projekt anlegen, Datenbank-Tabellen und Rechte einrichten.
 2. Rollen + Anmeldung (Chef, Mitarbeiter), Mitarbeiter einladen/sperren, Baustellen freigeben. ✔ gebaut 21.12.2026
-3. Foto-Briefkasten (senden + automatisch einsortieren).
+3. Briefkasten (senden + automatisch einsortieren). ✔ gebaut 21.12.2026 – Mitarbeiter senden Fotos, Notizen und Dateien
+   in alle Kategorien freigegebener Baustellen (wie der Chef, aber ohne Lesen). Namen in OneDrive:
+   Fotos „2026-12-21 Max 1.jpg“, andere „Name (Max).pdf“.
 4. Zeiterfassung + Übersicht + Excel-Export.
 5. Test mit 1 Mitarbeiter (parallel weiter auf Papier), dann alle.
 
@@ -42,6 +44,7 @@ danach dauerhaft angemeldet; Passwort im iPhone-Schlüsselbund. Keine E-Mails n�
 2. Chef eintragen: `insert into public.staff (email, name, role) values ('…', '…', 'chef');`
 3. `supabase/002_einladungscode.sql` – Anmeldung mit Einladungscode (zeigt den ersten Code für den Chef)
 4. `supabase/003_team_uebersicht.sql` – Team-Übersicht, Zugang zurücksetzen, Schutz vor Selbst-Aussperren
+5. `supabase/004_briefkasten.sql` – Briefkasten für alle Dateiarten und Kategorien
 
 Einstellungen in Supabase: Authentication → Sign In / Providers → „Confirm email“ aus,
 „Allow new users to sign up“ an. URL Configuration → Site URL = Adresse der App.

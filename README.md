@@ -51,7 +51,9 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/lib/auth.ts` | Microsoft-Anmeldung (MSAL) |
 | `src/data/team.ts` | Mitarbeiter-Bereich: Anmeldung, Team, Freigaben (Supabase; `VITE_SUPABASE_URL=mock` = Testdaten) |
 | `src/screens/TeamScreen.tsx` | Team-Bereich des Chefs (einladen, sperren, Zugang zurücksetzen) |
-| `src/screens/EmployeeApp.tsx` | Startseite für Mitarbeiter |
+| `src/screens/EmployeeApp.tsx` | Startseite für Mitarbeiter (Stunden, Notiz, Datei, Foto senden) |
+| `src/data/inboxSource.ts` | Mitarbeiter: nur senden (Briefkasten), nichts lesen |
+| `src/lib/inboxImport.ts` | Chef-App: Briefkasten automatisch in OneDrive einsortieren |
 | `supabase/*.sql` | Datenbank – Reihenfolge siehe `docs/PLAN-Mitarbeiter.md` |
 | `src/screens/LoginScreen.tsx` | Anmelde-Bildschirm |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |

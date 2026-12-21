@@ -1,8 +1,10 @@
 import { useState } from "react";
-import { Camera, Clock, HardHat, LogOut, RefreshCw, Share, SquarePlus } from "lucide-react";
+import { Camera, Check, Clock, FileUp, HardHat, LogOut, NotebookPen, RefreshCw, Send, Share, SquarePlus } from "lucide-react";
 import { team, teamSignOut, type Me } from "../data/team";
+import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
-import { BUILD_TIME } from "../config";
+import { BUILD_TIME, getCategory } from "../config";
+import { FilePick } from "../components/FilePick";
 import { Empty, ErrorBox, Header, Loading, SecondaryButton, Sheet } from "../components/ui";
 
 function initials(name: string) {
@@ -15,13 +17,21 @@ function isStandalone() {
   return (navigator as Navigator & { standalone?: boolean }).standalone === true || matchMedia("(display-mode: standalone)").matches;
 }
 
-/** Startseite für Mitarbeiter: eigene Baustellen, später Fotos senden und Stunden. */
+const fmtWhen = (iso: string) => new Date(iso).toLocaleString("de-DE", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+
+/**
+ * Startseite für Mitarbeiter.
+ * Wichtigstes zuerst: Stunden. Darunter senden wie der Chef (Foto, Notiz, Datei) –
+ * aber nur an freigegebene Baustellen und ohne Dateien lesen zu können.
+ */
 export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  const [version, setVersion] = useState(0);
+  const { version, refresh, newNote, openUpload } = useApp();
   const [account, setAccount] = useState(false);
   const [hideTip, setHideTip] = useState(() => isStandalone() || localStorage.getItem("bga.hideHomeTip") === "1");
-  const { data: jobs, error, loading } = useAsync(() => team.jobs(), [version]);
+  const jobs = useAsync(() => team.jobs(), [version]);
+  const sent = useAsync(() => team.mySent(), [version]);
   const first = me.name.split(/\s+/)[0] || me.name;
+  const shared = (jobs.data ?? []).filter((j) => j.visible && !j.done);
 
   return (
     <div className="mx-auto min-h-dvh max-w-2xl">
@@ -41,6 +51,51 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
       />
 
       <div className="px-4 pb-16">
+        {/* Stunden: das Wichtigste, deshalb groß */}
+        <div className="relative mt-4 flex min-h-40 items-center gap-4 overflow-hidden rounded-3xl bg-wood-900 p-5 text-white shadow-lg shadow-wood-900/25">
+          <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-brand-500 shadow-md shadow-black/30">
+            <Clock className="size-11" />
+          </span>
+          <span className="min-w-0">
+            <span className="block text-2xl leading-tight font-extrabold">Stunden eintragen</span>
+            <span className="mt-1 block font-semibold text-brand-300">Kommt im nächsten Schritt</span>
+          </span>
+        </div>
+
+        {/* Senden wie beim Chef: Notiz, Foto, Datei */}
+        <div className="mt-3 flex items-center gap-3">
+          <button
+            onClick={() => newNote(null)}
+            className="press flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-3xl bg-white p-3 pr-4 text-left shadow-sm ring-1 ring-wood-200"
+          >
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-wood-900 text-brand-400">
+              <NotebookPen className="size-8" />
+            </span>
+            <span className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Notiz</span>
+          </button>
+          <button
+            onClick={() => openUpload()}
+            className="press flex min-h-20 min-w-0 flex-1 items-center gap-3 rounded-3xl bg-white p-3 pr-4 text-left shadow-sm ring-1 ring-wood-200"
+          >
+            <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-wood-900 text-brand-400">
+              <FileUp className="size-8" />
+            </span>
+            <span className="min-w-0 flex-1 text-lg leading-tight font-extrabold">Datei</span>
+          </button>
+          <FilePick
+            accept="image/*"
+            capture="environment"
+            label="Foto aufnehmen"
+            onFiles={(files) => openUpload({ files })}
+            className="press grid size-20 shrink-0 place-items-center rounded-full bg-brand-500 text-white shadow-lg shadow-brand-600/30 ring-4 ring-white"
+          >
+            <span className="flex flex-col items-center leading-none">
+              <Camera className="size-8" />
+              <span className="mt-1 text-xs font-bold">Foto</span>
+            </span>
+          </FilePick>
+        </div>
+
         {!hideTip && (
           <div className="mt-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-brand-200">
             <div className="flex items-center gap-2 font-extrabold">
@@ -62,52 +117,73 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
           </div>
         )}
 
-        {/* Kommt in den nächsten Schritten */}
-        <div className="mt-4 grid grid-cols-2 gap-3">
-          {[
-            { icon: Camera, label: "Fotos senden" },
-            { icon: Clock, label: "Stunden eintragen" },
-          ].map(({ icon: Icon, label }) => (
-            <div key={label} className="flex aspect-[5/4] flex-col justify-between rounded-3xl bg-white/60 p-4 ring-1 ring-wood-200">
-              <span className="grid size-14 place-items-center rounded-2xl bg-wood-100">
-                <Icon className="size-8 text-stone-400" />
-              </span>
-              <span>
-                <span className="block text-lg leading-tight font-extrabold text-stone-500">{label}</span>
-                <span className="text-sm font-medium text-stone-400">kommt bald</span>
-              </span>
-            </div>
-          ))}
-        </div>
-
         <section className="mt-6">
           <div className="mb-2 flex items-center gap-2 px-1">
             <h2 className="flex flex-1 items-center gap-2 text-sm font-bold tracking-wide text-stone-500 uppercase">
               <HardHat className="size-4" /> Deine Baustellen
             </h2>
-            <button onClick={() => setVersion((v) => v + 1)} aria-label="Neu laden" className="press grid size-11 place-items-center rounded-full text-stone-500">
-              <RefreshCw className={`size-5 ${loading ? "animate-spin" : ""}`} />
+            <button onClick={refresh} aria-label="Neu laden" className="press grid size-11 place-items-center rounded-full text-stone-500">
+              <RefreshCw className={`size-5 ${jobs.loading ? "animate-spin" : ""}`} />
             </button>
           </div>
-          {loading && !jobs && <Loading text="Baustellen werden geladen …" />}
-          {error && <ErrorBox message={error} />}
-          {jobs && jobs.length === 0 && (
+          {jobs.loading && !jobs.data && <Loading text="Baustellen werden geladen …" />}
+          {jobs.error && <ErrorBox message={jobs.error} />}
+          {jobs.data && shared.length === 0 && (
             <Empty icon={<HardHat className="size-9" />} title="Noch keine Baustellen" text="Sobald der Chef Baustellen freigibt, erscheinen sie hier." />
           )}
-          {jobs && jobs.length > 0 && (
-            <ul className="flex flex-col gap-2">
-              {jobs.map((j) => (
-                <li key={`${j.customer}/${j.job}`} className="flex min-h-16 items-center gap-3 rounded-2xl border-l-4 border-brand-500 bg-white p-3 shadow-sm">
+          <ul className="flex flex-col gap-2">
+            {shared.map((j) => (
+              <li key={`${j.customer}/${j.job}`}>
+                <button
+                  onClick={() => openUpload({ customer: j.customer, job: j.job })}
+                  className="press flex min-h-16 w-full items-center gap-3 rounded-2xl border-l-4 border-brand-500 bg-white p-3 text-left shadow-sm"
+                >
                   <HardHat className="size-6 shrink-0 text-brand-600" />
-                  <span className="min-w-0">
+                  <span className="min-w-0 flex-1">
                     <span className="block truncate font-bold">{j.job}</span>
                     <span className="block truncate text-sm text-stone-500">{j.customer}</span>
+                  </span>
+                  <span className="flex shrink-0 items-center gap-1 text-sm font-bold text-brand-700">
+                    <Send className="size-4" /> Senden
+                  </span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+
+        {sent.data && sent.data.length > 0 && (
+          <section className="mt-6">
+            <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
+              <Send className="size-4" /> Zuletzt gesendet
+            </h2>
+            <ul className="flex flex-col gap-2">
+              {sent.data.map((i) => (
+                <li key={i.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                  {i.status === "erledigt" ? (
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-green-100 text-green-700">
+                      <Check className="size-5" />
+                    </span>
+                  ) : (
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-brand-100 text-brand-700">
+                      <Clock className="size-5" />
+                    </span>
+                  )}
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate font-bold">{i.fileName}</span>
+                    <span className="block truncate text-sm text-stone-500">
+                      {i.job ?? "Baustelle"} › {getCategory(i.category)?.label ?? i.category} · {fmtWhen(i.createdAt)}
+                    </span>
+                  </span>
+                  <span className={`shrink-0 text-xs font-bold ${i.status === "erledigt" ? "text-green-700" : "text-brand-700"}`}>
+                    {i.status === "erledigt" ? "angekommen" : "unterwegs"}
                   </span>
                 </li>
               ))}
             </ul>
-          )}
-        </section>
+            <p className="mt-2 px-1 text-sm text-stone-500">„Unterwegs“: liegt im Briefkasten, bis der Chef die App öffnet.</p>
+          </section>
+        )}
       </div>
 
       {account && (
