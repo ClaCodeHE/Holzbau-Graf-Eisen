@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Camera, ChevronRight, Clock, HardHat, NotebookPen, SearchX, UserPlus, Users, UsersRound } from "lucide-react";
-import { teamConfigured } from "../data/team";
+import { teamConfigured, useTeamMe } from "../data/team";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
@@ -47,6 +47,7 @@ function colorFor(name: string) {
 
 export function Home() {
   const { version, refresh, toast, newNote, openUpload } = useApp();
+  const teamMe = useTeamMe();
   const [query, setQuery] = useState("");
   const [creating, setCreating] = useState(false);
   const { data: customers, error, loading } = useAsync(() => dataSource.listCustomers(), [version]);
@@ -121,7 +122,11 @@ export function Home() {
             </span>
             <span className="min-w-0 flex-1">
               <span className="block font-bold">Team</span>
-              <span className="block truncate text-sm text-stone-500">Mitarbeiter einladen, Baustellen freigeben</span>
+              {teamMe?.role === "chef" ? (
+                <span className="block truncate text-sm text-stone-500">Briefkasten, Mitarbeiter, Baustellen</span>
+              ) : (
+                <span className="block text-sm font-semibold text-brand-700">Bitte anmelden – sonst kommen Dateien der Mitarbeiter nicht an</span>
+              )}
             </span>
             <ChevronRight className="size-5 shrink-0 text-stone-300" />
           </button>
