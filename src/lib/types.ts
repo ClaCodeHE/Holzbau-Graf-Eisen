@@ -8,6 +8,8 @@ export type FileItem = {
   thumbnailUrl?: string;
   /** Adresse zum Öffnen der Datei, falls verfügbar. */
   url?: string;
+  /** Mitarbeiter ohne Internet: auf dem Handy gespeichert, wird später gesendet. */
+  queued?: boolean;
 };
 
 export type Customer = {

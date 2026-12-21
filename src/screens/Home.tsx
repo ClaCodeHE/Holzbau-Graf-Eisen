@@ -112,25 +112,49 @@ export function Home() {
           </span>
         </FilePick>
         </div>
-        {teamConfigured && (
-          <button
-            onClick={() => navigate({ name: "team" })}
-            className="press mb-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-wood-200"
-          >
-            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-wood-100">
-              <UsersRound className="size-6 text-brand-600" />
-            </span>
-            <span className="min-w-0 flex-1">
-              <span className="block font-bold">Team</span>
-              {teamMe?.role === "chef" ? (
-                <span className="block truncate text-sm text-stone-500">Briefkasten, Mitarbeiter, Baustellen</span>
-              ) : (
+        {teamConfigured &&
+          (teamMe?.role === "chef" ? (
+            <div className="mb-3 grid grid-cols-2 gap-3">
+              <button
+                onClick={() => navigate({ name: "team" })}
+                className="press flex min-h-16 items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-wood-200"
+              >
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-wood-100">
+                  <UsersRound className="size-6 text-brand-600" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">Team</span>
+                  <span className="block truncate text-sm text-stone-500">Briefkasten</span>
+                </span>
+              </button>
+              <button
+                onClick={() => navigate({ name: "stunden" })}
+                className="press flex min-h-16 items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-wood-200"
+              >
+                <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-wood-100">
+                  <Clock className="size-6 text-brand-600" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block font-bold">Stunden</span>
+                  <span className="block truncate text-sm text-stone-500">Kalender</span>
+                </span>
+              </button>
+            </div>
+          ) : (
+            <button
+              onClick={() => navigate({ name: "team" })}
+              className="press mb-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-wood-200"
+            >
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-wood-100">
+                <UsersRound className="size-6 text-brand-600" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-bold">Team</span>
                 <span className="block text-sm font-semibold text-brand-700">Bitte anmelden – sonst kommen Dateien der Mitarbeiter nicht an</span>
-              )}
-            </span>
-            <ChevronRight className="size-5 shrink-0 text-stone-300" />
-          </button>
-        )}
+              </span>
+              <ChevronRight className="size-5 shrink-0 text-stone-300" />
+            </button>
+          ))}
         <div className="sticky top-[calc(4.125rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
           <SearchField value={query} onChange={setQuery} placeholder="Kunde suchen …" />
         </div>

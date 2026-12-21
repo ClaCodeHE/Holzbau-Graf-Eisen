@@ -41,7 +41,32 @@ export type InboxItem = {
   storagePath: string;
 };
 
-export type SendArgs = { customer: string; job: string; categoryId: string; file: Blob; fileName: string; onProgress: (f: number) => void };
+export type SendArgs = {
+  /** Feste ID (vom Handy erzeugt), damit doppeltes Senden erkannt wird. */
+  id: string;
+  customer: string;
+  job: string;
+  categoryId: string;
+  file: Blob;
+  fileName: string;
+  onProgress: (f: number) => void;
+};
+
+// ---- Zeiterfassung ----
+export type TimeKind = "arbeit" | "urlaub" | "krank";
+/** Ein Eintrag, wie ihn die App speichert. Zeiten als "HH:MM", Datum als "JJJJ-MM-TT". */
+export type TimeInput = {
+  id: string;
+  workDate: string;
+  kind: TimeKind;
+  jobId: string | null;
+  otherJob: string | null;
+  start: string | null;
+  end: string | null;
+  pauseMinutes: number;
+  note: string;
+};
+export type TimeEntry = TimeInput & { userEmail: string; customer: string | null; job: string | null };
 
 export interface TeamSource {
   mock: boolean;
@@ -78,6 +103,14 @@ export interface TeamSource {
   release(item: InboxItem, error: string): Promise<void>;
   /** Chef: zuletzt eingegangene Dateien. */
   recent(): Promise<InboxItem[]>;
+
+  // ---- Zeiterfassung ----
+  /** Einträge im Zeitraum (Mitarbeiter: eigene, Chef: alle). Datum "JJJJ-MM-TT". */
+  times(from: string, to: string): Promise<TimeEntry[]>;
+  /** Neuer Eintrag. Doppelt gesendet (gleiche ID) zählt als erfolgreich. */
+  addTime(input: TimeInput): Promise<void>;
+  updateTime(input: TimeInput): Promise<void>;
+  deleteTime(id: string): Promise<void>;
 }
 
 // Nur die Grundadresse (https://xyz.supabase.co): Schrägstrich oder "/rest/v1" am Ende abschneiden
@@ -100,6 +133,8 @@ export const MIN_PASSWORD = 8;
 // Fehlermeldungen verständlich machen
 // ---------------------------------------------------------------------------
 const OFFLINE = "Keine Verbindung zum Server. Bitte Internet prüfen und nochmal versuchen.";
+/** Ist der Fehler "kein Internet"? (Dann kann man es später nochmal versuchen.) */
+export const isOfflineError = (e: unknown) => e instanceof Error && e.message === OFFLINE;
 
 function isNetwork(e: unknown) {
   const m = e instanceof Error ? e.message : String(e);
@@ -121,8 +156,12 @@ export function friendlyTeamError(e: unknown): string {
     return "Zu viele Versuche. Bitte in ein paar Minuten nochmal.";
   if (code === "unexpected_failure" || /database error saving new user/i.test(msg))
     return "E-Mail-Adresse oder Einladungscode stimmt nicht – oder der Code ist abgelaufen. Bitte beim Chef einen neuen Code holen.";
-  if (code === "PGRST202" || /could not find the function/i.test(msg))
+  if (code === "PGRST202" || code === "PGRST204" || /could not find the (function|.* column)/i.test(msg))
     return "Die Datenbank ist noch nicht ganz eingerichtet (Nachtrag im SQL Editor fehlt).";
+  if (/time_entries_one_absence_per_day/.test(msg)) return "Für diesen Tag ist schon Urlaub oder Krank eingetragen.";
+  if (/time_entries_kind_check/.test(msg)) return "Eintrag ungültig: Ende muss nach Beginn liegen und die Pause kürzer als die Arbeitszeit sein.";
+  if (code === "42501" || /row-level security/i.test(msg))
+    return "Das ist nicht erlaubt (z. B. Tag liegt mehr als 14 Tage zurück oder Baustelle nicht freigegeben).";
   // Meldungen aus unseren Datenbank-Funktionen sind schon deutsch
   return msg;
 }
@@ -169,6 +208,29 @@ function cachedMe(): Me | null {
 }
 
 const BLOCKED = "Dein Zugang ist gesperrt oder wurde entfernt. Bitte beim Chef melden.";
+
+/**
+ * Ohne Internet die zuletzt geladenen Daten zeigen (Baustellen, eigene Stunden …).
+ * Gespeichert pro angemeldeter Person.
+ */
+async function withCache<T>(key: string, fn: () => Promise<T>): Promise<T> {
+  const k = `bga.cache.${current?.email ?? "?"}.${key}`;
+  try {
+    const v = await fn();
+    try {
+      localStorage.setItem(k, JSON.stringify(v));
+    } catch {
+      /* Speicher voll: egal */
+    }
+    return v;
+  } catch (e) {
+    if (isOfflineError(e)) {
+      const raw = localStorage.getItem(k);
+      if (raw) return JSON.parse(raw) as T;
+    }
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Echte Daten: Supabase
@@ -275,9 +337,11 @@ const supabaseSource: TeamSource = {
   },
 
   async jobs() {
-    const { data, error } = await sb().from("jobs").select("id,customer,job,visible,done").order("customer").order("job");
-    if (error) fail(error);
-    return data as SharedJob[];
+    return withCache("jobs", async () => {
+      const { data, error } = await sb().from("jobs").select("id,customer,job,visible,done").order("customer").order("job");
+      if (error) fail(error);
+      return data as SharedJob[];
+    });
   },
 
   async setJobVisible(customer, job, visible) {
@@ -285,30 +349,44 @@ const supabaseSource: TeamSource = {
     if (error) fail(error);
   },
 
-  async send({ customer, job, categoryId, file, fileName, onProgress }) {
-    const { data: s } = await sb().auth.getSession();
+  async send({ id, customer, job, categoryId, file, fileName, onProgress }) {
+    const { data: s, error: sErr } = await sb().auth.getSession();
+    if (sErr) fail(sErr);
     const session = s.session;
     if (!session) throw new Error("Bitte neu anmelden.");
     const { data: jobRow, error: jErr } = await sb().from("jobs").select("id").eq("customer", customer).eq("job", job).maybeSingle();
     if (jErr) fail(jErr);
     if (!jobRow) throw new Error("Diese Baustelle ist nicht (mehr) freigegeben.");
     const ext = (/\.([a-z0-9]{1,8})$/i.exec(fileName)?.[1] ?? "bin").toLowerCase();
-    const path = `${session.user.id}/${crypto.randomUUID()}.${ext}`;
+    const path = `${session.user.id}/${id}.${ext}`;
     const type = file.type || "application/octet-stream";
-    await uploadWithProgress(`${URL_}/storage/v1/object/eingang/${path}`, session.access_token, file, type, onProgress);
+    try {
+      await uploadWithProgress(`${URL_}/storage/v1/object/eingang/${path}`, session.access_token, file, type, onProgress);
+    } catch (e) {
+      // Schon da (vorheriger Versuch kam doch an): weitermachen
+      if (!(e instanceof Error && /already exists|duplicate/i.test(e.message))) throw e;
+    }
     const { data, error } = await sb()
       .from("inbox_photos")
-      .insert({ job_id: jobRow.id, category: categoryId, storage_path: path, file_name: fileName, content_type: type, size: file.size })
+      .insert({ id, job_id: jobRow.id, category: categoryId, storage_path: path, file_name: fileName, content_type: type, size: file.size })
       .select(INBOX_COLS)
       .single();
-    if (error) fail(error);
+    if (error) {
+      if (error.code !== "23505") fail(error);
+      // Eintrag gab es schon: den vorhandenen zurückgeben
+      const { data: old, error: oErr } = await sb().from("inbox_photos").select(INBOX_COLS).eq("id", id).single();
+      if (oErr) fail(oErr);
+      return toInbox(old);
+    }
     return toInbox(data);
   },
 
   async mySent() {
-    const { data, error } = await sb().from("inbox_photos").select(INBOX_COLS).order("created_at", { ascending: false }).limit(15);
-    if (error) fail(error);
-    return (data ?? []).map(toInbox);
+    return withCache("sent", async () => {
+      const { data, error } = await sb().from("inbox_photos").select(INBOX_COLS).order("created_at", { ascending: false }).limit(15);
+      if (error) fail(error);
+      return (data ?? []).map(toInbox);
+    });
   },
 
   async pending() {
@@ -372,7 +450,75 @@ const supabaseSource: TeamSource = {
     if (error) fail(error);
     return (data ?? []).map(toInbox);
   },
+
+  async times(from, to) {
+    return withCache(`times.${from}.${to}`, async () => {
+      const { data, error } = await sb()
+        .from("time_entries")
+        .select(TIME_COLS)
+        .gte("work_date", from)
+        .lte("work_date", to)
+        .order("work_date")
+        .order("start_time", { nullsFirst: true })
+        .limit(5000);
+      if (error) fail(error);
+      return (data ?? []).map(toTime);
+    });
+  },
+
+  async addTime(t) {
+    const { error } = await sb().from("time_entries").insert({ id: t.id, ...timeRow(t) });
+    // Gleiche ID schon gespeichert (doppelt gesendet): alles gut
+    if (error && !(error.code === "23505" && /time_entries_pkey/.test(error.message))) fail(error);
+  },
+
+  async updateTime(t) {
+    const { data, error } = await sb().from("time_entries").update(timeRow(t)).eq("id", t.id).select("id");
+    if (error) fail(error);
+    if (!data?.length) throw new Error("Dieser Eintrag kann nicht mehr geändert werden (älter als 14 Tage).");
+  },
+
+  async deleteTime(id) {
+    const { data, error } = await sb().from("time_entries").delete().eq("id", id).select("id");
+    if (error) fail(error);
+    if (!data?.length) throw new Error("Dieser Eintrag kann nicht mehr gelöscht werden (älter als 14 Tage).");
+  },
 };
+
+const TIME_COLS = "id,user_email,work_date,kind,job_id,other_job,start_time,end_time,pause_minutes,note,jobs(customer,job)";
+
+function timeRow(t: TimeInput) {
+  const work = t.kind === "arbeit";
+  return {
+    work_date: t.workDate,
+    kind: t.kind,
+    job_id: work ? t.jobId : null,
+    other_job: work && !t.jobId ? t.otherJob : null,
+    start_time: work ? t.start : null,
+    end_time: work ? t.end : null,
+    pause_minutes: work ? t.pauseMinutes : 0,
+    note: t.note,
+  };
+}
+
+function toTime(r: Record<string, unknown>): TimeEntry {
+  const j = (Array.isArray(r.jobs) ? r.jobs[0] : r.jobs) as { customer?: string; job?: string } | null;
+  const hm = (v: unknown) => (typeof v === "string" ? v.slice(0, 5) : null);
+  return {
+    id: String(r.id),
+    userEmail: String(r.user_email),
+    workDate: String(r.work_date),
+    kind: r.kind as TimeKind,
+    jobId: (r.job_id as string | null) ?? null,
+    otherJob: (r.other_job as string | null) ?? null,
+    customer: j?.customer ?? null,
+    job: j?.job ?? null,
+    start: hm(r.start_time),
+    end: hm(r.end_time),
+    pauseMinutes: Number(r.pause_minutes ?? 0),
+    note: String(r.note ?? ""),
+  };
+}
 
 const INBOX_COLS =
   "id,user_email,category,file_name,content_type,size,status,created_at,done_at,claimed_at,onedrive_name,error,storage_path,jobs(customer,job)";
@@ -548,10 +694,13 @@ const mockTeamSource: TeamSource = {
   },
   async jobs() {
     await wait();
-    const me = mockStaff.find((s) => s.email === mockSessionEmail() && s.active && s.hasAccount);
-    if (!me) return [];
-    const list = me.role === "chef" ? mockJobs : mockJobs.filter((j) => j.visible && !j.done);
-    return list.map((j) => ({ ...j }));
+    return withCache("jobs", async () => {
+      mockOnline();
+      const me = mockStaff.find((s) => s.email === mockSessionEmail() && s.active && s.hasAccount);
+      if (!me) return [];
+      const list = me.role === "chef" ? mockJobs : mockJobs.filter((j) => j.visible && !j.done);
+      return list.map((j) => ({ ...j }));
+    });
   },
   async setJobVisible(customer, job, visible) {
     await wait();
@@ -560,7 +709,10 @@ const mockTeamSource: TeamSource = {
     if (j) j.visible = visible;
     else mockJobs.push({ id: `j${mockJobs.length + 1}`, customer, job, visible, done: false });
   },
-  async send({ customer, job, categoryId, file, fileName, onProgress }) {
+  async send({ id, customer, job, categoryId, file, fileName, onProgress }) {
+    mockOnline();
+    const dup = mockInbox.find((i) => i.id === id);
+    if (dup) return { ...dup };
     const me = mockStaff.find((s) => s.email === mockSessionEmail() && s.active && s.hasAccount);
     if (!me) throw new Error("Bitte neu anmelden.");
     const j = mockJobs.find((x) => x.customer === customer && x.job === job && (me.role === "chef" || (x.visible && !x.done)));
@@ -572,7 +724,7 @@ const mockTeamSource: TeamSource = {
     const path = `${me.email}/${crypto.randomUUID()}`;
     mockFiles.set(path, file);
     const item: InboxItem = {
-      id: crypto.randomUUID(), userEmail: me.email, customer, job, category: categoryId, fileName, contentType: file.type,
+      id, userEmail: me.email, customer, job, category: categoryId, fileName, contentType: file.type,
       size: file.size, status: "neu", createdAt: new Date().toISOString(), doneAt: null, claimedAt: null, onedriveName: null, error: null, storagePath: path,
     };
     mockInbox.push(item);
@@ -580,8 +732,11 @@ const mockTeamSource: TeamSource = {
   },
   async mySent() {
     await wait();
-    const email = mockSessionEmail();
-    return mockInbox.filter((i) => i.userEmail === email).reverse().slice(0, 15).map((i) => ({ ...i }));
+    return withCache("sent", async () => {
+      mockOnline();
+      const email = mockSessionEmail();
+      return mockInbox.filter((i) => i.userEmail === email).reverse().slice(0, 15).map((i) => ({ ...i }));
+    });
   },
   async pending() {
     await wait();
@@ -618,7 +773,73 @@ const mockTeamSource: TeamSource = {
     mockRequireChef();
     return mockInbox.filter((i) => i.status === "erledigt").reverse().map((i) => ({ ...i }));
   },
+  async times(from, to) {
+    await wait();
+    return withCache(`times.${from}.${to}`, async () => {
+      mockOnline();
+      const me = mockStaff.find((s) => s.email === mockSessionEmail() && s.active && s.hasAccount);
+      if (!me) return [];
+      return mockTimes
+        .filter((t) => t.workDate >= from && t.workDate <= to && (me.role === "chef" || t.userEmail === me.email))
+        .sort((a, b) => (a.workDate + (a.start ?? "")).localeCompare(b.workDate + (b.start ?? "")))
+        .map((t) => ({ ...t }));
+    });
+  },
+  async addTime(t) {
+    await wait();
+    mockOnline();
+    if (mockTimes.some((x) => x.id === t.id)) return;
+    const me = mockStaff.find((s) => s.email === mockSessionEmail() && s.active && s.hasAccount);
+    if (!me) throw new Error("Bitte neu anmelden.");
+    mockCheckTime(t, me.email);
+    mockTimes.push(mockTimeEntry(t, me.email));
+  },
+  async updateTime(t) {
+    await wait();
+    mockOnline();
+    const i = mockTimes.findIndex((x) => x.id === t.id);
+    if (i < 0) throw new Error("Eintrag nicht gefunden.");
+    mockCheckTime(t, mockTimes[i].userEmail, t.id);
+    mockTimes[i] = mockTimeEntry(t, mockTimes[i].userEmail);
+  },
+  async deleteTime(id) {
+    await wait();
+    mockOnline();
+    const i = mockTimes.findIndex((x) => x.id === id);
+    if (i >= 0) mockTimes.splice(i, 1);
+  },
 };
+
+// Ohne Internet (Test: Browser offline) verhalten sich die Testdaten wie das echte Supabase
+function mockOnline() {
+  if (!navigator.onLine) throw new Error(OFFLINE);
+}
+function mockTimeEntry(t: TimeInput, email: string): TimeEntry {
+  const j = mockJobs.find((x) => x.id === t.jobId);
+  return { ...t, userEmail: email, customer: j?.customer ?? null, job: j?.job ?? null };
+}
+function mockCheckTime(t: TimeInput, email: string, selfId?: string) {
+  if (t.kind !== "arbeit" && mockTimes.some((x) => x.id !== selfId && x.userEmail === email && x.workDate === t.workDate && x.kind !== "arbeit"))
+    throw new Error("Für diesen Tag ist schon Urlaub oder Krank eingetragen.");
+}
+// Beispiel-Stunden für Max und Eva im aktuellen Monat
+const mockTimes: TimeEntry[] = (() => {
+  const list: TimeEntry[] = [];
+  const now = new Date();
+  const iso = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  for (let day = 1; day < now.getDate(); day++) {
+    const d = new Date(now.getFullYear(), now.getMonth(), day);
+    if (d.getDay() === 0 || d.getDay() === 6) continue;
+    const date = iso(d);
+    if (day === 3) list.push({ id: `t-u-${day}`, userEmail: "max@test.de", workDate: date, kind: "urlaub", jobId: null, otherJob: null, start: null, end: null, pauseMinutes: 0, note: "", customer: null, job: null });
+    else
+      list.push({ id: `t-m-${day}`, userEmail: "max@test.de", workDate: date, kind: "arbeit", jobId: "j1", otherJob: null, start: "07:00", end: "16:15", pauseMinutes: 45, note: "", customer: "Familie Mustermann", job: "Gartenweg 12 – Carport" });
+    if (day === 9) list.push({ id: `t-k-${day}`, userEmail: "eva@test.de", workDate: date, kind: "krank", jobId: null, otherJob: null, start: null, end: null, pauseMinutes: 0, note: "", customer: null, job: null });
+    else if (day % 2 === 0)
+      list.push({ id: `t-e-${day}`, userEmail: "eva@test.de", workDate: date, kind: "arbeit", jobId: "j2", otherJob: null, start: "06:30", end: "15:00", pauseMinutes: 30, note: "", customer: "Beispiel GmbH", job: "Hallendach" });
+  }
+  return list;
+})();
 
 export const team: TeamSource = IS_MOCK ? mockTeamSource : supabaseSource;
 

@@ -127,7 +127,7 @@ export function EditorHost({ request, onDone }: { request: EditRequest; onDone: 
       if (dataSource.writeOnly) {
         // Mitarbeiter: Notiz ist gesendet, weiter bearbeiten geht nicht (sie liegt beim Chef)
         refresh();
-        toast(`Notiz an „${target.job}" gesendet`);
+        toast(saved.queued ? "Kein Internet: Notiz gespeichert, wird später gesendet" : `Notiz an „${target.job}" gesendet`);
         return "close";
       }
       setSession({ mode: "note", file: saved, doc, target, title });

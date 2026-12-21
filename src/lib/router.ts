@@ -7,6 +7,7 @@ import { useEffect, useState } from "react";
 export type Route =
   | { name: "home" }
   | { name: "team" }
+  | { name: "stunden" }
   | { name: "customer"; customer: string; showList?: boolean }
   | { name: "job"; customer: string; job: string }
   | { name: "category"; customer: string; job: string; category: string };
@@ -19,6 +20,8 @@ export function routeToHash(r: Route): string {
       return "#/";
     case "team":
       return "#/team";
+    case "stunden":
+      return "#/stunden";
     case "customer":
       return `#/k/${enc(r.customer)}${r.showList ? "/auftraege" : ""}`;
     case "job":
@@ -31,6 +34,7 @@ export function routeToHash(r: Route): string {
 export function parseHash(hash: string): Route {
   const parts = hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(safeDecode);
   if (parts[0] === "team") return { name: "team" };
+  if (parts[0] === "stunden") return { name: "stunden" };
   if (parts[0] === "k" && parts[1]) {
     const customer = parts[1];
     if (parts[2] === "a" && parts[3]) {

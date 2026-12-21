@@ -16,7 +16,7 @@ import { FilePick } from "./FilePick";
 import { isEditableLocal } from "../editor/EditorHost";
 
 type Picked = { id: string; file: File; preview?: string };
-type Status = { state: "waiting" | "uploading" | "done" | "error"; progress: number; savedName?: string; error?: string };
+type Status = { state: "waiting" | "uploading" | "done" | "error"; progress: number; savedName?: string; error?: string; queued?: boolean };
 type Phase = "target" | "choose" | "review" | "uploading" | "done";
 
 let pickId = 0;
@@ -160,7 +160,7 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
           (p) => set({ state: "uploading", progress: p }),
           mode ?? "rename",
         );
-        set({ state: "done", progress: 1, savedName: saved.name });
+        set({ state: "done", progress: 1, savedName: saved.name, queued: saved.queued });
       } catch (e) {
         failures++;
         set({ state: "error", progress: 0, error: e instanceof Error ? e.message : String(e) });
@@ -181,6 +181,7 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
   const statuses = items.map((i) => status[i.id]);
   const doneCount = statuses.filter((s) => s?.state === "done").length;
   const failedCount = statuses.filter((s) => s?.state === "error").length;
+  const queuedCount = statuses.filter((s) => s?.queued).length;
   const running = phase === "uploading" && statuses.some((s) => s?.state === "waiting" || s?.state === "uploading");
   const overall = items.length ? statuses.reduce((sum, s) => sum + (s?.progress ?? 0), 0) / items.length : 0;
   const allPhotos = items.length > 0 && items.every((i) => isPhoto(i.file));
@@ -273,12 +274,17 @@ export function UploadFlow({ preset, onClose }: { preset?: UploadPreset; onClose
           <div className="animate-pop grid size-28 place-items-center rounded-full bg-emerald-500 text-white shadow-xl shadow-emerald-500/30">
             <Check className="size-16" strokeWidth={3} />
           </div>
-          <h2 className="mt-6 text-3xl font-extrabold">{dataSource.writeOnly ? "Gesendet!" : "Gespeichert!"}</h2>
+          <h2 className="mt-6 text-3xl font-extrabold">{dataSource.writeOnly && !queuedCount ? "Gesendet!" : "Gespeichert!"}</h2>
           <p className="mt-2 text-lg text-stone-600">
             {plural(doneCount, noun[0], noun[1])} in <b>{target?.job}</b> › <b>{cat?.label}</b>
           </p>
           <p className="text-stone-500">{target?.customer}</p>
-          {dataSource.writeOnly && <p className="mt-3 text-sm text-stone-500">Der Chef bekommt es automatisch in seinen Ordner.</p>}
+          {dataSource.writeOnly && !queuedCount && <p className="mt-3 text-sm text-stone-500">Der Chef bekommt es automatisch in seinen Ordner.</p>}
+          {queuedCount > 0 && (
+            <p className="mt-3 rounded-2xl bg-brand-100 p-3 text-sm font-medium text-brand-800">
+              Kein Internet: Auf dem Handy gespeichert. Wird automatisch gesendet, sobald du wieder Empfang hast und die App offen ist.
+            </p>
+          )}
           <div className="mt-8 flex w-full flex-col gap-3">
             <PrimaryButton onClick={startOver}>
               <Plus className="size-6" /> Noch mehr hinzufügen

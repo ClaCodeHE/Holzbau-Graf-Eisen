@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Plus } from "lucide-react";
+import { HoursScreen } from "./screens/HoursScreen";
 import { TeamScreen } from "./screens/TeamScreen";
 import { EmployeeApp } from "./screens/EmployeeApp";
 import { setTeamMe, type Me } from "./data/team";
@@ -119,12 +120,13 @@ function ChefApp() {
       <div className="mx-auto min-h-dvh max-w-2xl">
         {route.name === "home" && <Home />}
         {route.name === "team" && <TeamScreen />}
+        {route.name === "stunden" && <HoursScreen />}
         {route.name === "customer" && <CustomerScreen key={route.customer} customer={route.customer} showList={route.showList} />}
         {route.name === "job" && <JobScreen customer={route.customer} job={route.job} />}
         {route.name === "category" && <CategoryScreen customer={route.customer} job={route.job} category={route.category} />}
       </div>
 
-      {route.name !== "team" && (
+      {route.name !== "team" && route.name !== "stunden" && (
         <button
           onClick={() => openUpload(fabPreset)}
           aria-label="Foto oder Datei hinzufügen"

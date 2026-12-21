@@ -1,10 +1,15 @@
 import { useState } from "react";
-import { Camera, Check, Clock, FileUp, HardHat, LogOut, NotebookPen, RefreshCw, Send, Share, SquarePlus } from "lucide-react";
+import { CalendarDays, Camera, Check, Clock, CloudOff, FileUp, HardHat, LogOut, NotebookPen, Plus, RefreshCw, Send, Share, SquarePlus } from "lucide-react";
 import { team, teamSignOut, type Me } from "../data/team";
 import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
 import { BUILD_TIME, getCategory } from "../config";
 import { FilePick } from "../components/FilePick";
+import { OutboxBar } from "../components/OutboxBar";
+import { MyTimesSheet, useQueuedTimes } from "../components/MyTimesSheet";
+import { TimeEntrySheet } from "../components/TimeEntrySheet";
+import { useOutbox } from "../lib/outbox";
+import { addDays, fmtHours, isoDate, summarize, weekStart } from "../lib/time";
 import { Empty, ErrorBox, Header, Loading, SecondaryButton, Sheet } from "../components/ui";
 
 function initials(name: string) {
@@ -25,13 +30,25 @@ const fmtWhen = (iso: string) => new Date(iso).toLocaleString("de-DE", { day: "2
  * aber nur an freigegebene Baustellen und ohne Dateien lesen zu können.
  */
 export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }) {
-  const { version, refresh, newNote, openUpload } = useApp();
+  const { version, refresh, newNote, openUpload, toast } = useApp();
   const [account, setAccount] = useState(false);
+  const [entry, setEntry] = useState(false);
+  const [myTimes, setMyTimes] = useState(false);
   const [hideTip, setHideTip] = useState(() => isStandalone() || localStorage.getItem("bga.hideHomeTip") === "1");
   const jobs = useAsync(() => team.jobs(), [version]);
   const sent = useAsync(() => team.mySent(), [version]);
   const first = me.name.split(/\s+/)[0] || me.name;
   const shared = (jobs.data ?? []).filter((j) => j.visible && !j.done);
+  // Stunden dieser Woche (für die Anzeige in der großen Kachel)
+  const today = isoDate(new Date());
+  const monday = isoDate(weekStart(new Date()));
+  const week = useAsync(() => team.times(monday, isoDate(addDays(weekStart(new Date()), 6))), [monday, version]);
+  const queuedTimes = useQueuedTimes(me);
+  const weekAll = [...(week.data ?? []), ...queuedTimes.filter((q) => q.workDate >= monday)];
+  const todayList = weekAll.filter((e) => e.workDate === today);
+  const todaySum = summarize(todayList);
+  const weekSum = summarize(weekAll);
+  const queuedFiles = useOutbox(me.email).filter((i) => i.kind === "file");
 
   return (
     <div className="mx-auto min-h-dvh max-w-2xl">
@@ -52,15 +69,27 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
 
       <div className="px-4 pb-16">
         {/* Stunden: das Wichtigste, deshalb groß */}
-        <div className="relative mt-4 flex min-h-40 items-center gap-4 overflow-hidden rounded-3xl bg-wood-900 p-5 text-white shadow-lg shadow-wood-900/25">
-          <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-brand-500 shadow-md shadow-black/30">
-            <Clock className="size-11" />
-          </span>
-          <span className="min-w-0">
-            <span className="block text-2xl leading-tight font-extrabold">Stunden eintragen</span>
-            <span className="mt-1 block font-semibold text-brand-300">Kommt im nächsten Schritt</span>
-          </span>
+        <div className="mt-4 overflow-hidden rounded-3xl bg-wood-900 text-white shadow-lg shadow-wood-900/25">
+          <button onClick={() => setEntry(true)} className="press flex min-h-36 w-full items-center gap-4 p-5 text-left">
+            <span className="grid size-20 shrink-0 place-items-center rounded-3xl bg-brand-500 shadow-md shadow-black/30">
+              <Clock className="size-11" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-2xl leading-tight font-extrabold">Stunden eintragen</span>
+              <span className="mt-1 block font-semibold text-brand-300">
+                {todaySum.urlaub ? "Heute: Urlaub" : todaySum.krank ? "Heute: krank" : todayList.length ? `Heute: ${fmtHours(todaySum.minutes)}` : "Heute noch nichts eingetragen"}
+              </span>
+            </span>
+            <Plus className="size-8 shrink-0 text-brand-400" />
+          </button>
+          <button onClick={() => setMyTimes(true)} className="press flex min-h-14 w-full items-center gap-3 border-t border-white/10 px-5 text-left">
+            <CalendarDays className="size-5 shrink-0 text-brand-400" />
+            <span className="flex-1 font-bold">Meine Stunden</span>
+            <span className="font-semibold text-wood-300">Diese Woche: {week.data || queuedTimes.length ? fmtHours(weekSum.minutes) : "…"}</span>
+          </button>
         </div>
+
+        <OutboxBar />
 
         {/* Senden wie beim Chef: Notiz, Foto, Datei */}
         <div className="mt-3 flex items-center gap-3">
@@ -152,13 +181,29 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
           </ul>
         </section>
 
-        {sent.data && sent.data.length > 0 && (
+        {(queuedFiles.length > 0 || (sent.data && sent.data.length > 0)) && (
           <section className="mt-6">
             <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
               <Send className="size-4" /> Zuletzt gesendet
             </h2>
             <ul className="flex flex-col gap-2">
-              {sent.data.map((i) => (
+              {queuedFiles.map((i) =>
+                i.kind === "file" ? (
+                  <li key={i.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
+                    <span className="grid size-9 shrink-0 place-items-center rounded-full bg-stone-100 text-stone-500">
+                      <CloudOff className="size-5" />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate font-bold">{i.fileName}</span>
+                      <span className="block truncate text-sm text-stone-500">
+                        {i.job} › {getCategory(i.categoryId)?.label ?? i.categoryId} · {fmtWhen(i.createdAt)}
+                      </span>
+                    </span>
+                    <span className="shrink-0 text-xs font-bold text-stone-500">wartet auf Internet</span>
+                  </li>
+                ) : null,
+              )}
+              {(sent.data ?? []).map((i) => (
                 <li key={i.id} className="flex items-center gap-3 rounded-2xl bg-white p-3 shadow-sm">
                   {i.status === "erledigt" ? (
                     <span className="grid size-9 shrink-0 place-items-center rounded-full bg-green-100 text-green-700">
@@ -185,6 +230,20 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
           </section>
         )}
       </div>
+
+      {entry && (
+        <TimeEntrySheet
+          jobs={jobs.data ?? []}
+          others={weekAll}
+          onClose={() => setEntry(false)}
+          onSaved={(msg) => {
+            setEntry(false);
+            toast(msg);
+            refresh();
+          }}
+        />
+      )}
+      {myTimes && <MyTimesSheet me={me} jobs={jobs.data ?? []} onClose={() => setMyTimes(false)} />}
 
       {account && (
         <Sheet title="Konto" onClose={() => setAccount(false)}>

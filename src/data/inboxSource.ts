@@ -7,7 +7,8 @@
 import type { DataSource } from "./source";
 import type { FileItem } from "../lib/types";
 import { isImageName } from "../lib/naming";
-import { team } from "./team";
+import { getTeamMe, isOfflineError, team } from "./team";
+import { outboxAdd } from "../lib/outbox";
 
 const ONLY_CHEF = "Das kann nur der Chef.";
 
@@ -40,9 +41,22 @@ export const inboxSource: DataSource = {
     throw new Error(ONLY_CHEF);
   },
   async uploadFile(target, file, fileName, onProgress): Promise<FileItem> {
-    const item = await team.send({ customer: target.customer, job: target.job, categoryId: target.categoryId, file, fileName, onProgress });
-    onProgress(1);
-    return { id: item.id, name: fileName, size: file.size, modified: item.createdAt, isImage: isImageName(fileName) };
+    const id = crypto.randomUUID();
+    const base = { id, name: fileName, size: file.size, modified: new Date().toISOString(), isImage: isImageName(fileName) };
+    try {
+      await team.send({ id, customer: target.customer, job: target.job, categoryId: target.categoryId, file, fileName, onProgress });
+      onProgress(1);
+      return base;
+    } catch (e) {
+      if (!isOfflineError(e)) throw e;
+      // Kein Internet: auf dem Handy speichern, wird automatisch nachgeschickt
+      await outboxAdd({
+        id, kind: "file", owner: getTeamMe()?.email ?? "?", createdAt: base.modified,
+        customer: target.customer, job: target.job, categoryId: target.categoryId, fileName, blob: file,
+      });
+      onProgress(1);
+      return { ...base, queued: true };
+    }
   },
   async getFileContent() {
     throw new Error(ONLY_CHEF);

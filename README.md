@@ -54,6 +54,11 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/screens/EmployeeApp.tsx` | Startseite für Mitarbeiter (Stunden, Notiz, Datei, Foto senden) |
 | `src/data/inboxSource.ts` | Mitarbeiter: nur senden (Briefkasten), nichts lesen |
 | `src/lib/inboxImport.ts` | Chef-App: Briefkasten automatisch in OneDrive einsortieren |
+| `src/lib/outbox.ts` | Mitarbeiter ohne Internet: Ausgang auf dem Handy, wird automatisch nachgesendet |
+| `src/lib/time.ts` | Arbeitszeit rechnen (Beginn, Ende, Pause), Wochen, Monate |
+| `src/components/TimeEntrySheet.tsx` | Stunden eintragen/ändern (Arbeit, Urlaub, Krank) |
+| `src/screens/HoursScreen.tsx` | Chef: Stunden-Übersicht, Kalender, Excel-Export (`src/lib/timesExport.ts`) |
+| `public/sw.js` | Hält die App auf dem Handy bereit, damit sie ohne Internet startet |
 | `supabase/*.sql` | Datenbank – Reihenfolge siehe `docs/PLAN-Mitarbeiter.md` |
 | `src/screens/LoginScreen.tsx` | Anmelde-Bildschirm |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |
