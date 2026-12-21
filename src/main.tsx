@@ -4,6 +4,7 @@ import "./index.css";
 import App from "./App";
 import { DATA_SOURCE } from "./config";
 import { initAuth } from "./lib/auth";
+import { initTeam } from "./data/team";
 
 async function start() {
   let authError: string | null = null;
@@ -15,9 +16,11 @@ async function start() {
       authError = e instanceof Error ? e.message : String(e);
     }
   }
+  // Mitarbeiter-Bereich: Ist auf diesem Gerät schon jemand angemeldet?
+  const team = await initTeam();
   createRoot(document.getElementById("root")!).render(
     <StrictMode>
-      <App authError={authError} />
+      <App authError={authError} team={team} />
     </StrictMode>,
   );
 }

@@ -1,4 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { TeamScreen } from "./screens/TeamScreen";
+import { EmployeeApp } from "./screens/EmployeeApp";
+import { setTeamMe, type Me } from "./data/team";
 import { Plus } from "lucide-react";
 import { AppContext, type UploadPreset } from "./lib/appContext";
 import { useRoute } from "./lib/router";
@@ -14,10 +17,24 @@ import { DATA_SOURCE } from "./config";
 import { getAccount } from "./lib/auth";
 import { LoginScreen } from "./screens/LoginScreen";
 
-export default function App({ authError }: { authError?: string | null }) {
-  // Mit OneDrive: ohne Anmeldung nur der Anmelde-Bildschirm
-  if (DATA_SOURCE === "onedrive" && !getAccount()) return <LoginScreen error={authError} />;
-  return <MainApp />;
+export default function App({ authError, team }: { authError?: string | null; team: { me: Me | null; error: string | null } }) {
+  const [employee, setEmployee] = useState<Me | null>(team.me?.role === "mitarbeiter" ? team.me : null);
+  const [teamError, setTeamError] = useState(team.error);
+  // Chef mit Microsoft angemeldet (oder Testdaten): die volle App
+  if (DATA_SOURCE !== "onedrive" || getAccount()) return <MainApp />;
+  // Mitarbeiter: eigener, eingeschränkter Bereich (nie OneDrive)
+  if (employee) return <EmployeeApp me={employee} onSignOut={() => setEmployee(null)} />;
+  return (
+    <LoginScreen
+      error={authError}
+      teamError={teamError}
+      onTeam={(me) => {
+        setTeamMe(me);
+        setTeamError(null);
+        setEmployee(me);
+      }}
+    />
+  );
 }
 
 function MainApp() {
@@ -61,18 +78,19 @@ function MainApp() {
     <AppContext.Provider value={ctx}>
       <div className="mx-auto min-h-dvh max-w-2xl">
         {route.name === "home" && <Home />}
+        {route.name === "team" && <TeamScreen />}
         {route.name === "customer" && <CustomerScreen key={route.customer} customer={route.customer} showList={route.showList} />}
         {route.name === "job" && <JobScreen customer={route.customer} job={route.job} />}
         {route.name === "category" && <CategoryScreen customer={route.customer} job={route.job} category={route.category} />}
       </div>
 
-      <button
+      {route.name !== "team" && <button
         onClick={() => openUpload(fabPreset)}
         aria-label="Foto oder Datei hinzufügen"
         className="press fixed right-5 bottom-[max(1.5rem,env(safe-area-inset-bottom))] z-30 grid size-24 place-items-center rounded-[2rem] ring-4 ring-white/70 bg-brand-600 text-white shadow-2xl shadow-brand-700/40 hover:bg-brand-700 sm:right-[max(1.5rem,calc(50vw-21rem))]"
       >
         <Plus className="size-14" strokeWidth={2.75} />
-      </button>
+      </button>}
 
       {upload && <UploadFlow preset={upload.preset} onClose={() => setUpload(null)} />}
 

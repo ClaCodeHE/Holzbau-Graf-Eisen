@@ -49,6 +49,10 @@ Am iPhone im selben WLAN: Die Adresse bei `Network:` im Terminal in Safari öffn
 | `src/data/mockSource.ts` | Testkunden und -aufträge für Schritt 1 (ohne Dateien) |
 | `src/data/graphSource.ts` | Echtes OneDrive über Microsoft Graph (ab Schritt 2) |
 | `src/lib/auth.ts` | Microsoft-Anmeldung (MSAL) |
+| `src/data/team.ts` | Mitarbeiter-Bereich: Anmeldung, Team, Freigaben (Supabase; `VITE_SUPABASE_URL=mock` = Testdaten) |
+| `src/screens/TeamScreen.tsx` | Team-Bereich des Chefs (einladen, sperren, Zugang zurücksetzen) |
+| `src/screens/EmployeeApp.tsx` | Startseite für Mitarbeiter |
+| `supabase/*.sql` | Datenbank – Reihenfolge siehe `docs/PLAN-Mitarbeiter.md` |
 | `src/screens/LoginScreen.tsx` | Anmelde-Bildschirm |
 | `src/screens/` | Startseite, Kunde, Auftrag, Kategorie |
 | `src/components/UploadFlow.tsx` | Plus-Knopf: Kunde & Auftrag → Foto/Galerie/Datei/Notiz → Kategorie → Hochladen |

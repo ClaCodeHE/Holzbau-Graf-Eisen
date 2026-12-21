@@ -4,7 +4,8 @@ Stand: 20.12.2026 – beschlossen, Umsetzung nach Abschluss der Baustellen-App (
 
 ## Funktionen
 
-**Mitarbeiter** (Anmeldung mit E-Mail + 6-stelligem Code, kein Microsoft-Konto)
+**Mitarbeiter** (kein Microsoft-Konto: beim ersten Mal E-Mail + Einladungscode vom Chef + eigenes Passwort,
+danach dauerhaft angemeldet; Passwort im iPhone-Schlüsselbund. Keine E-Mails nötig.)
 - Stunden eintragen: Tag, Baustelle, Beginn, Ende, Pause, Notiz; eigene Woche/Monat ansehen
 - Fotos senden: Baustelle wählen, Foto (mit Editor), Senden
 - „Andere Baustelle“ mit Notiz, wenn sie nicht in der Liste steht
@@ -25,13 +26,25 @@ Stand: 20.12.2026 – beschlossen, Umsetzung nach Abschluss der Baustellen-App (
 - In die Datenbank kommen von OneDrive nur Auftragsname, Kurzname Kunde und Ordnerpfad.
 - Kein Generalschlüssel zum OneDrive auf einem Server; ins OneDrive schreibt nur die Chef-App.
 - Änderungen an Stunden werden protokolliert (wer, wann, was).
-- Öffentliche Einstellungen bei Vercel: VITE_SUPABASE_URL, VITE_SUPABASE_ANON_KEY.
+- Öffentliche Einstellungen bei Vercel: VITE_SUPABASE_URL, VITE_SUPABASE_PUBLISHABLE_KEY.
   Der geheime "service_role"-Schlüssel kommt nie in die App.
 
 ## Reihenfolge
 0. Baustellen-App mit Test-OneDrive fertig testen; Bruder testet mit eigenem Konto.
 1. Supabase-Projekt anlegen, Datenbank-Tabellen und Rechte einrichten.
-2. Rollen + Anmeldung (Chef, Mitarbeiter), Mitarbeiter einladen/sperren, Baustellen freigeben.
+2. Rollen + Anmeldung (Chef, Mitarbeiter), Mitarbeiter einladen/sperren, Baustellen freigeben. ✔ gebaut 21.12.2026
 3. Foto-Briefkasten (senden + automatisch einsortieren).
 4. Zeiterfassung + Übersicht + Excel-Export.
 5. Test mit 1 Mitarbeiter (parallel weiter auf Papier), dann alle.
+
+## Datenbank einrichten (Supabase SQL Editor, der Reihe nach)
+1. `supabase/schema.sql` – Tabellen und Zugriffsregeln
+2. Chef eintragen: `insert into public.staff (email, name, role) values ('…', '…', 'chef');`
+3. `supabase/002_einladungscode.sql` – Anmeldung mit Einladungscode (zeigt den ersten Code für den Chef)
+4. `supabase/003_team_uebersicht.sql` – Team-Übersicht, Zugang zurücksetzen, Schutz vor Selbst-Aussperren
+
+Einstellungen in Supabase: Authentication → Sign In / Providers → „Confirm email“ aus,
+„Allow new users to sign up“ an. URL Configuration → Site URL = Adresse der App.
+
+Zum Ausprobieren ohne Supabase: `VITE_SUPABASE_URL=mock` (Testdaten, Passwort `test1234`,
+z. B. chef@test.de, max@test.de; eva@test.de mit Code TEST-2345).

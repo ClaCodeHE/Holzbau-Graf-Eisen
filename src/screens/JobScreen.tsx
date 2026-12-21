@@ -8,6 +8,7 @@ import { touchRecentJob } from "../lib/recent";
 import { plural } from "../lib/format";
 import { CATEGORIES, UNCATEGORIZED_ID, UNCATEGORIZED_LABEL } from "../config";
 import { ErrorBox, Header, Loading } from "../components/ui";
+import { JobShareCard } from "../components/JobShareCard";
 
 export function JobScreen({ customer, job }: { customer: string; job: string }) {
   const { version } = useApp();
@@ -68,6 +69,7 @@ export function JobScreen({ customer, job }: { customer: string; job: string }) 
             </button>
           </div>
         )}
+        {data && <JobShareCard customer={customer} job={job} />}
       </div>
     </div>
   );

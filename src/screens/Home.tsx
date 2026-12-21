@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
-import { Camera, ChevronRight, Clock, HardHat, NotebookPen, SearchX, UserPlus, Users } from "lucide-react";
+import { Camera, ChevronRight, Clock, HardHat, NotebookPen, SearchX, UserPlus, Users, UsersRound } from "lucide-react";
+import { teamConfigured } from "../data/team";
 import { dataSource } from "../data/source";
 import { useApp } from "../lib/appContext";
 import { useAsync } from "../lib/useAsync";
@@ -110,6 +111,21 @@ export function Home() {
           </span>
         </FilePick>
         </div>
+        {teamConfigured && (
+          <button
+            onClick={() => navigate({ name: "team" })}
+            className="press mb-3 flex min-h-16 w-full items-center gap-3 rounded-2xl bg-white p-3 text-left shadow-sm ring-1 ring-wood-200"
+          >
+            <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-wood-100">
+              <UsersRound className="size-6 text-brand-600" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block font-bold">Team</span>
+              <span className="block truncate text-sm text-stone-500">Mitarbeiter einladen, Baustellen freigeben</span>
+            </span>
+            <ChevronRight className="size-5 shrink-0 text-stone-300" />
+          </button>
+        )}
         <div className="sticky top-[calc(4.125rem+env(safe-area-inset-top))] z-10 -mx-4 bg-brand-50/90 px-4 pt-1 pb-3 backdrop-blur">
           <SearchField value={query} onChange={setQuery} placeholder="Kunde suchen …" />
         </div>
