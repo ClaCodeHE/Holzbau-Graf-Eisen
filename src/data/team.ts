@@ -141,7 +141,8 @@ function requireOnline() {
 export const isOfflineError = (e: unknown) => e instanceof Error && e.message === OFFLINE;
 
 function isNetwork(e: unknown) {
-  const m = e instanceof Error ? e.message : String(e);
+  // Supabase meldet Verbindungsfehler als einfaches Objekt { message: "TypeError: Load failed" }
+  const m = e && typeof e === "object" && "message" in e ? String((e as { message: unknown }).message) : String(e);
   return e instanceof TypeError || (e instanceof DOMException && e.name === "AbortError") || /fetch|network|load failed|abort|timed out/i.test(m);
 }
 
@@ -873,8 +874,8 @@ export const team: TeamSource = IS_MOCK ? mockTeamSource : supabaseSource;
 export async function initTeam(): Promise<{ me: Me | null; error: string | null }> {
   if (!teamConfigured) return { me: null, error: null };
   try {
-    // Höchstens 6 Sekunden warten (schlechtes Netz auf der Baustelle): dann letzter bekannter Stand
-    const timeout = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 6000));
+    // Höchstens 3 Sekunden warten (schlechtes Netz auf der Baustelle): dann letzter bekannter Stand
+    const timeout = new Promise<"timeout">((r) => setTimeout(() => r("timeout"), 3000));
     const res = await Promise.race([team.me(), timeout]);
     const me = res === "timeout" ? cachedMe() : res;
     setTeamMe(me);
