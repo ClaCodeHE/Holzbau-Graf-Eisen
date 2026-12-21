@@ -43,23 +43,29 @@ export function inboxFileName(item: Pick<InboxItem, "fileName" | "contentType" |
   return `${base} (${who})${e ? `.${e}` : ""}`;
 }
 
-let running: Promise<{ done: number; failed: number }> | null = null;
+export type ImportResult = { done: number; failed: number; skipped: number; lastError: string | null };
+
+let running: Promise<ImportResult> | null = null;
 
 /** Alles Wartende einsortieren. Läuft nie doppelt gleichzeitig. */
-export function importInbox(): Promise<{ done: number; failed: number }> {
+export function importInbox(): Promise<ImportResult> {
   if (!running) running = run().finally(() => (running = null));
   return running;
 }
 
-async function run() {
-  let done = 0;
-  let failed = 0;
-  const items = (await team.pending()).filter((i) => i.customer && i.job);
-  if (items.length === 0) return { done, failed };
+async function run(): Promise<ImportResult> {
+  const r: ImportResult = { done: 0, failed: 0, skipped: 0, lastError: null };
+  const all = await team.pending();
+  // Ohne Baustelle (z. B. Freigabe gelöscht) kann nicht automatisch einsortiert werden
+  const items = all.filter((i) => i.customer && i.job);
+  r.skipped = all.length - items.length;
+  if (items.length === 0) return r;
   const firstNames = new Map((await team.staff()).map((s) => [s.email, s.name.split(/\s+/)[0] || s.name]));
   for (const item of items) {
-    if (!(await team.claim(item))) continue; // anderes Gerät ist schon dran
+    let claimed = false;
     try {
+      claimed = await team.claim(item);
+      if (!claimed) continue; // anderes Gerät ist schon dran
       const categoryId = getCategory(item.category) ? item.category : "sonstiges";
       const customer = item.customer!;
       const job = item.job!;
@@ -69,12 +75,13 @@ async function run() {
       const file = new File([blob], name, { type: item.contentType || blob.type });
       const saved = await chefSource.uploadFile({ customer, job, categoryId }, file, name, () => {}, "rename");
       await team.finish(item, saved.name);
-      done++;
+      r.done++;
     } catch (e) {
-      failed++;
-      await team.release(item, e instanceof Error ? e.message : String(e)).catch(() => {});
+      r.failed++;
+      r.lastError = e instanceof Error ? e.message : String(e);
+      if (claimed) await team.release(item, r.lastError).catch(() => {});
     }
   }
-  if (done || failed) window.dispatchEvent(new Event(INBOX_EVENT));
-  return { done, failed };
+  if (r.done || r.failed) window.dispatchEvent(new Event(INBOX_EVENT));
+  return r;
 }

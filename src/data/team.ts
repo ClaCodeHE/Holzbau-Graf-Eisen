@@ -35,6 +35,7 @@ export type InboxItem = {
   status: "neu" | "in_arbeit" | "erledigt";
   createdAt: string;
   doneAt: string | null;
+  claimedAt: string | null;
   onedriveName: string | null;
   error: string | null;
   storagePath: string;
@@ -66,6 +67,8 @@ export interface TeamSource {
   mySent(): Promise<InboxItem[]>;
   /** Chef: Dateien, die einsortiert werden müssen. */
   pending(): Promise<InboxItem[]>;
+  /** Chef: alles, was noch nicht einsortiert ist (auch gerade in Arbeit) – für die Anzeige. */
+  waiting(): Promise<InboxItem[]>;
   /** Chef: Datei zum Einsortieren reservieren (damit nicht zwei Geräte dieselbe nehmen). */
   claim(item: InboxItem): Promise<boolean>;
   download(item: InboxItem): Promise<Blob>;
@@ -309,7 +312,7 @@ const supabaseSource: TeamSource = {
   },
 
   async pending() {
-    const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const stale = new Date(Date.now() - 3 * 60 * 1000).toISOString();
     const { data, error } = await sb()
       .from("inbox_photos")
       .select(INBOX_COLS)
@@ -320,8 +323,14 @@ const supabaseSource: TeamSource = {
     return (data ?? []).map(toInbox);
   },
 
+  async waiting() {
+    const { data, error } = await sb().from("inbox_photos").select(INBOX_COLS).neq("status", "erledigt").order("created_at").limit(50);
+    if (error) fail(error);
+    return (data ?? []).map(toInbox);
+  },
+
   async claim(item) {
-    const stale = new Date(Date.now() - 10 * 60 * 1000).toISOString();
+    const stale = new Date(Date.now() - 3 * 60 * 1000).toISOString();
     const { data, error } = await sb()
       .from("inbox_photos")
       .update({ status: "in_arbeit", claimed_at: new Date().toISOString() })
@@ -349,7 +358,8 @@ const supabaseSource: TeamSource = {
   },
 
   async release(item, message) {
-    await sb().from("inbox_photos").update({ status: "neu", claimed_at: null, error: message.slice(0, 500) }).eq("id", item.id);
+    const { error } = await sb().from("inbox_photos").update({ status: "neu", claimed_at: null, error: message.slice(0, 500) }).eq("id", item.id);
+    if (error) fail(error);
   },
 
   async recent() {
@@ -365,7 +375,7 @@ const supabaseSource: TeamSource = {
 };
 
 const INBOX_COLS =
-  "id,user_email,category,file_name,content_type,size,status,created_at,done_at,onedrive_name,error,storage_path,jobs(customer,job)";
+  "id,user_email,category,file_name,content_type,size,status,created_at,done_at,claimed_at,onedrive_name,error,storage_path,jobs(customer,job)";
 
 function toInbox(r: Record<string, unknown>): InboxItem {
   const j = (Array.isArray(r.jobs) ? r.jobs[0] : r.jobs) as { customer?: string; job?: string } | null;
@@ -381,6 +391,7 @@ function toInbox(r: Record<string, unknown>): InboxItem {
     status: r.status as InboxItem["status"],
     createdAt: String(r.created_at),
     doneAt: (r.done_at as string | null) ?? null,
+    claimedAt: (r.claimed_at as string | null) ?? null,
     onedriveName: (r.onedrive_name as string | null) ?? null,
     error: (r.error as string | null) ?? null,
     storagePath: String(r.storage_path),
@@ -436,7 +447,7 @@ const mockInbox: InboxItem[] = [
   {
     id: "i1", userEmail: "max@test.de", customer: "Familie Mustermann", job: "Gartenweg 12 – Carport", category: "bilder",
     fileName: "IMG_0001.png", contentType: "image/png", size: 200, status: "neu", createdAt: new Date().toISOString(),
-    doneAt: null, onedriveName: null, error: null, storagePath: "max/beispiel.png",
+    doneAt: null, claimedAt: null, onedriveName: null, error: null, storagePath: "max/beispiel.png",
   },
 ];
 const wait = () => new Promise((r) => setTimeout(r, 250));
@@ -562,7 +573,7 @@ const mockTeamSource: TeamSource = {
     mockFiles.set(path, file);
     const item: InboxItem = {
       id: crypto.randomUUID(), userEmail: me.email, customer, job, category: categoryId, fileName, contentType: file.type,
-      size: file.size, status: "neu", createdAt: new Date().toISOString(), doneAt: null, onedriveName: null, error: null, storagePath: path,
+      size: file.size, status: "neu", createdAt: new Date().toISOString(), doneAt: null, claimedAt: null, onedriveName: null, error: null, storagePath: path,
     };
     mockInbox.push(item);
     return { ...item };
@@ -576,6 +587,11 @@ const mockTeamSource: TeamSource = {
     await wait();
     mockRequireChef();
     return mockInbox.filter((i) => i.status === "neu").map((i) => ({ ...i }));
+  },
+  async waiting() {
+    await wait();
+    mockRequireChef();
+    return mockInbox.filter((i) => i.status !== "erledigt").map((i) => ({ ...i }));
   },
   async claim(item) {
     const i = mockInbox.find((x) => x.id === item.id);

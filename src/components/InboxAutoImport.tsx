@@ -19,15 +19,17 @@ export function InboxAutoImport() {
     const go = () => {
       if (document.visibilityState !== "visible") return;
       importInbox().then(
-        ({ done, failed }) => {
+        ({ done, failed, lastError }) => {
           if (!alive) return;
           if (done) {
             toast(`${plural(done, "Datei", "Dateien")} von Mitarbeitern einsortiert`);
             refresh();
-          } else if (failed) toast(`${plural(failed, "Datei", "Dateien")} aus dem Briefkasten ${failed === 1 ? "konnte" : "konnten"} nicht einsortiert werden – siehe Team`);
+          } else if (failed) toast(`Briefkasten: ${plural(failed, "Datei", "Dateien")} nicht einsortiert – ${lastError}`);
         },
-        () => {
-          /* z. B. kein Netz: beim nächsten Öffnen wieder */
+        (e: unknown) => {
+          // Kein Netz: still, beim nächsten Öffnen wieder. Andere Fehler anzeigen.
+          const m = e instanceof Error ? e.message : String(e);
+          if (alive && !/Verbindung/.test(m)) toast(`Briefkasten: ${m}`);
         },
       );
     };

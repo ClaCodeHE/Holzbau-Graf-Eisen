@@ -439,7 +439,7 @@ function InboxSection({ staff }: { staff: StaffMember[] }) {
   const { toast, refresh } = useApp();
   const [version, setVersion] = useState(0);
   const [busy, setBusy] = useState(false);
-  const pending = useAsync(() => team.pending(), [version]);
+  const waitingQ = useAsync(() => team.waiting(), [version]);
   const recent = useAsync(() => team.recent(), [version]);
   const nameOf = (email: string) => staff.find((s) => s.email === email)?.name ?? email;
 
@@ -450,46 +450,66 @@ function InboxSection({ staff }: { staff: StaffMember[] }) {
     return () => window.removeEventListener(INBOX_EVENT, on);
   }, []);
 
-  const waiting = pending.data ?? [];
-  const withError = waiting.filter((i) => i.error);
+  const waiting = waitingQ.data ?? [];
+
+  async function importNow() {
+    setBusy(true);
+    try {
+      const r = await importInbox();
+      if (r.done) toast(`${plural(r.done, "Datei", "Dateien")} einsortiert`);
+      else if (r.lastError) toast(`Nicht einsortiert: ${r.lastError}`);
+      else toast("Nichts zum Einsortieren gefunden");
+      refresh();
+    } catch (e) {
+      toast(`Fehler: ${e instanceof Error ? e.message : String(e)}`);
+    } finally {
+      setBusy(false);
+      setVersion((v) => v + 1);
+    }
+  }
 
   return (
     <section className="mt-4">
-      <h2 className="mb-2 flex items-center gap-2 px-1 text-sm font-bold tracking-wide text-stone-500 uppercase">
-        <Inbox className="size-4" /> Briefkasten
-      </h2>
+      <div className="mb-2 flex items-center gap-2 px-1">
+        <h2 className="flex flex-1 items-center gap-2 text-sm font-bold tracking-wide text-stone-500 uppercase">
+          <Inbox className="size-4" /> Briefkasten
+        </h2>
+        <button onClick={() => setVersion((v) => v + 1)} aria-label="Neu laden" className="press grid size-11 place-items-center rounded-full text-stone-500">
+          <RotateCcw className={`size-5 ${waitingQ.loading ? "animate-spin" : ""}`} />
+        </button>
+      </div>
       <div className="rounded-2xl bg-white p-4 shadow-sm">
-        {pending.error ? (
-          <p className="text-red-800">{pending.error}</p>
-        ) : !pending.data ? (
+        {waitingQ.error ? (
+          <p className="flex items-start gap-2 font-medium text-red-800">
+            <TriangleAlert className="mt-0.5 size-5 shrink-0" /> {waitingQ.error}
+          </p>
+        ) : !waitingQ.data ? (
           <p className="text-stone-500">Lädt …</p>
         ) : waiting.length === 0 ? (
           <p className="text-stone-600">Alles einsortiert. Neue Dateien von Mitarbeitern landen automatisch in deinen Ordnern, sobald du die App öffnest.</p>
         ) : (
           <>
-            <p className="font-bold">{plural(waiting.length, "Datei wartet", "Dateien warten")} aufs Einsortieren.</p>
-            {withError.length > 0 && (
-              <p className="mt-1 flex items-start gap-2 text-sm text-red-800">
-                <TriangleAlert className="mt-0.5 size-4 shrink-0" /> Letzter Fehler: {withError[0].error}
-              </p>
-            )}
-            <PrimaryButton
-              className="mt-3 w-full"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                try {
-                  const r = await importInbox();
-                  toast(r.done ? `${plural(r.done, "Datei", "Dateien")} einsortiert` : "Nichts einsortiert – bitte später nochmal");
-                  refresh();
-                } catch (e) {
-                  toast(e instanceof Error ? e.message : String(e));
-                } finally {
-                  setBusy(false);
-                  setVersion((v) => v + 1);
-                }
-              }}
-            >
+            <p className="font-bold">{plural(waiting.length, "Datei wartet", "Dateien warten")} aufs Einsortieren:</p>
+            <ul className="mt-2 flex flex-col divide-y divide-stone-100">
+              {waiting.map((i) => (
+                <li key={i.id} className="py-2">
+                  <div className="truncate font-semibold">{i.fileName}</div>
+                  <div className="truncate text-sm text-stone-500">
+                    {nameOf(i.userEmail)} · {i.job ?? "ohne Baustelle"} › {getCategory(i.category)?.label ?? i.category} · {fmtWhen(i.createdAt)}
+                  </div>
+                  {i.status === "in_arbeit" && (
+                    <div className="text-sm font-medium text-brand-700">Wird gerade einsortiert{i.claimedAt ? ` (seit ${fmtWhen(i.claimedAt)})` : ""}</div>
+                  )}
+                  {!i.job && <div className="text-sm font-medium text-red-800">Baustelle nicht mehr freigegeben – bitte im Auftrag wieder freigeben.</div>}
+                  {i.error && (
+                    <div className="flex items-start gap-1.5 text-sm font-medium text-red-800">
+                      <TriangleAlert className="mt-0.5 size-4 shrink-0" /> {i.error}
+                    </div>
+                  )}
+                </li>
+              ))}
+            </ul>
+            <PrimaryButton className="mt-3 w-full" disabled={busy} onClick={importNow}>
               {busy ? <Loader2 className="size-6 animate-spin" /> : <Inbox className="size-6" />} Jetzt einsortieren
             </PrimaryButton>
           </>
