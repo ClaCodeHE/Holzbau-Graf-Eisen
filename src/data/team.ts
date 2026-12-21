@@ -77,7 +77,12 @@ export interface TeamSource {
   recent(): Promise<InboxItem[]>;
 }
 
-const URL_ = ((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? "").trim().replace(/^["']|["']$/g, "");
+// Nur die Grundadresse (https://xyz.supabase.co): Schrägstrich oder "/rest/v1" am Ende abschneiden
+const URL_ = ((import.meta.env.VITE_SUPABASE_URL as string | undefined) ?? "")
+  .trim()
+  .replace(/^["']|["']$/g, "")
+  .replace(/\/+$/, "")
+  .replace(/\/rest\/v1$/i, "");
 const KEY = ((import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined) ?? "").trim().replace(/^["']|["']$/g, "");
 const IS_MOCK = URL_.toLowerCase() === "mock";
 
