@@ -133,12 +133,16 @@ export const MIN_PASSWORD = 8;
 // Fehlermeldungen verständlich machen
 // ---------------------------------------------------------------------------
 const OFFLINE = "Keine Verbindung zum Server. Bitte Internet prüfen und nochmal versuchen.";
+/** Ohne Netz (Flugmodus, Funkloch) sofort abbrechen statt lange zu warten. */
+function requireOnline() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) throw new Error(OFFLINE);
+}
 /** Ist der Fehler "kein Internet"? (Dann kann man es später nochmal versuchen.) */
 export const isOfflineError = (e: unknown) => e instanceof Error && e.message === OFFLINE;
 
 function isNetwork(e: unknown) {
   const m = e instanceof Error ? e.message : String(e);
-  return e instanceof TypeError || /fetch|network|load failed/i.test(m);
+  return e instanceof TypeError || (e instanceof DOMException && e.name === "AbortError") || /fetch|network|load failed|abort|timed out/i.test(m);
 }
 
 export function friendlyTeamError(e: unknown): string {
@@ -216,6 +220,7 @@ const BLOCKED = "Dein Zugang ist gesperrt oder wurde entfernt. Bitte beim Chef m
 async function withCache<T>(key: string, fn: () => Promise<T>): Promise<T> {
   const k = `bga.cache.${current?.email ?? "?"}.${key}`;
   try {
+    requireOnline();
     const v = await fn();
     try {
       localStorage.setItem(k, JSON.stringify(v));
@@ -245,6 +250,8 @@ function sb(): SupabaseClient {
         detectSessionInUrl: false, // die Adresse (#…) gehört der App und der Microsoft-Anmeldung
         storageKey: "bga.team.session",
       },
+      // Schlechtes Netz: nach 20 Sekunden aufgeben (dann greift „später senden“)
+      global: { fetch: fetchWithTimeout },
     });
   return client;
 }
@@ -259,6 +266,11 @@ const supabaseSource: TeamSource = {
   mock: false,
 
   async me() {
+    // Ohne Netz nicht auf die Verlängerung der Anmeldung warten (kann sonst 30 Sekunden dauern)
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      const raw = localStorage.getItem("bga.team.session");
+      return raw ? cachedMe() : null;
+    }
     const { data, error } = await sb().auth.getSession();
     // Ohne Internet kann die Anmeldung nicht verlängert werden: letzten Stand verwenden
     if (error && friendlyTeamError(error) === OFFLINE) return cachedMe();
@@ -350,6 +362,7 @@ const supabaseSource: TeamSource = {
   },
 
   async send({ id, customer, job, categoryId, file, fileName, onProgress }) {
+    requireOnline();
     const { data: s, error: sErr } = await sb().auth.getSession();
     if (sErr) fail(sErr);
     const session = s.session;
@@ -467,23 +480,36 @@ const supabaseSource: TeamSource = {
   },
 
   async addTime(t) {
+    requireOnline();
     const { error } = await sb().from("time_entries").insert({ id: t.id, ...timeRow(t) });
     // Gleiche ID schon gespeichert (doppelt gesendet): alles gut
     if (error && !(error.code === "23505" && /time_entries_pkey/.test(error.message))) fail(error);
   },
 
   async updateTime(t) {
+    requireOnline();
     const { data, error } = await sb().from("time_entries").update(timeRow(t)).eq("id", t.id).select("id");
     if (error) fail(error);
     if (!data?.length) throw new Error("Dieser Eintrag kann nicht mehr geändert werden (älter als 14 Tage).");
   },
 
   async deleteTime(id) {
+    requireOnline();
     const { data, error } = await sb().from("time_entries").delete().eq("id", id).select("id");
     if (error) fail(error);
     if (!data?.length) throw new Error("Dieser Eintrag kann nicht mehr gelöscht werden (älter als 14 Tage).");
   },
 };
+
+/** fetch mit Zeitlimit (schlechtes Netz auf der Baustelle). */
+function fetchWithTimeout(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  // Dateien herunterladen darf länger dauern
+  if (String(input instanceof Request ? input.url : input).includes("/storage/v1/")) return fetch(input, init);
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 20_000);
+  init.signal?.addEventListener("abort", () => ctrl.abort());
+  return fetch(input, { ...init, signal: ctrl.signal }).finally(() => clearTimeout(t));
+}
 
 const TIME_COLS = "id,user_email,work_date,kind,job_id,other_job,start_time,end_time,pause_minutes,note,jobs(customer,job)";
 

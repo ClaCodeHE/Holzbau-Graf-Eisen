@@ -29,9 +29,7 @@ void start();
 
 // App auf dem Handy speichern, damit sie auch ohne Internet startet (nur in der fertigen Version)
 if (import.meta.env.PROD && "serviceWorker" in navigator) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("sw.js").catch(() => {
-      /* ohne Service Worker läuft die App trotzdem, nur nicht offline */
-    });
+  navigator.serviceWorker.register("sw.js").catch(() => {
+    /* ohne Service Worker läuft die App trotzdem, nur nicht offline */
   });
 }

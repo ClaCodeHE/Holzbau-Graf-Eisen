@@ -35,7 +35,9 @@ self.addEventListener("activate", (event) => {
 async function fromCache(request) {
   const names = (await caches.keys()).filter((n) => n.startsWith(PREFIX)).sort().reverse();
   for (const n of names) {
-    const hit = await (await caches.open(n)).match(request, { ignoreSearch: true });
+    // ignoreVary: Server schicken z. B. "Vary: Origin" – sonst würde die gespeicherte
+    // Fassung für Programmdateien (mit Origin-Kopfzeile angefragt) nicht gefunden
+    const hit = await (await caches.open(n)).match(request, { ignoreSearch: true, ignoreVary: true });
     if (hit) return hit;
   }
   return undefined;

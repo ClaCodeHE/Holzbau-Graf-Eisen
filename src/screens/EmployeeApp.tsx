@@ -9,6 +9,7 @@ import { OutboxBar } from "../components/OutboxBar";
 import { MyTimesSheet, useQueuedTimes } from "../components/MyTimesSheet";
 import { TimeEntrySheet } from "../components/TimeEntrySheet";
 import { useOutbox } from "../lib/outbox";
+import { useOfflineReady } from "../lib/offlineReady";
 import { addDays, fmtHours, isoDate, summarize, weekStart } from "../lib/time";
 import { Empty, ErrorBox, Header, Loading, SecondaryButton, Sheet } from "../components/ui";
 
@@ -34,6 +35,7 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
   const [account, setAccount] = useState(false);
   const [entry, setEntry] = useState(false);
   const [myTimes, setMyTimes] = useState(false);
+  const offlineReady = useOfflineReady();
   const [hideTip, setHideTip] = useState(() => isStandalone() || localStorage.getItem("bga.hideHomeTip") === "1");
   const jobs = useAsync(() => team.jobs(), [version]);
   const sent = useAsync(() => team.mySent(), [version]);
@@ -254,6 +256,13 @@ export function EmployeeApp({ me, onSignOut }: { me: Me; onSignOut: () => void }
                 <span className="block truncate font-bold">{me.name}</span>
                 <span className="block truncate text-sm text-stone-500">{me.email}</span>
               </span>
+            </div>
+            <div className={`rounded-2xl p-3 text-sm font-semibold ${offlineReady ? "bg-green-50 text-green-800" : "bg-brand-100 text-brand-800"}`}>
+              {offlineReady === null
+                ? "Offline-Modus wird geprüft …"
+                : offlineReady
+                  ? "✓ Ohne Internet nutzbar: Die App ist auf dem Handy gespeichert."
+                  : "Ohne Internet noch nicht bereit. Bitte die App einmal mit Internet öffnen, kurz warten, schließen und neu öffnen."}
             </div>
             <p className="px-1 text-center text-xs text-stone-400">
               {team.mock ? "Testdaten · " : ""}App-Version vom {BUILD_TIME}
