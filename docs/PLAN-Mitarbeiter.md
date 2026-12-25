@@ -39,7 +39,7 @@ danach dauerhaft angemeldet; Passwort im iPhone-Schlüsselbund. Keine E-Mails n�
    Fotos „2026-12-21 Max 1.jpg“, andere „Name (Max).pdf“.
 4. Zeiterfassung + Übersicht + Excel-Export. ✔ gebaut 21.12.2026
    - Mitarbeiter: Beginn, Ende, variable Pause, Baustelle (oder „Andere“), Notiz; Urlaub/Krank als ganze Tage
-     (halbe Tage = halbe Stunden als Arbeit eintragen). Eigene Woche ansehen, bis 14 Tage zurück ändern/löschen.
+     (halbe Tage = halbe Stunden als Arbeit eintragen). Eigene Woche ansehen, bis 14 Tage zurück ändern, eigene Einträge jederzeit löschen (auch wartende).
      Hinweis bei zu kurzer Pause (ArbZG), Überschneidungen werden verhindert.
    - Chef: Startseite → „Stunden“: Monat auf einen Blick je Mitarbeiter, „Mehr“ = Kalender mit allen Tagen,
      Einträge korrigieren (protokolliert), Excel-Export.
@@ -55,6 +55,7 @@ danach dauerhaft angemeldet; Passwort im iPhone-Schlüsselbund. Keine E-Mails n�
 4. `supabase/003_team_uebersicht.sql` – Team-Übersicht, Zugang zurücksetzen, Schutz vor Selbst-Aussperren
 5. `supabase/004_briefkasten.sql` – Briefkasten für alle Dateiarten und Kategorien
 6. `supabase/005_zeiterfassung.sql` – Urlaub/Krank, Mitarbeiter dürfen eigene Einträge (14 Tage) löschen
+7. `supabase/006_loeschen.sql` – Mitarbeiter dürfen eigene Einträge jederzeit löschen (protokolliert)
 
 Einstellungen in Supabase: Authentication → Sign In / Providers → „Confirm email“ aus,
 „Allow new users to sign up“ an. URL Configuration → Site URL = Adresse der App.

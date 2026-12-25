@@ -1,11 +1,11 @@
 import { useState } from "react";
-import { ChevronLeft, ChevronRight, CloudOff, Plus } from "lucide-react";
+import { ChevronLeft, ChevronRight, CloudOff, Plus, Trash2 } from "lucide-react";
 import { team, type Me, type SharedJob, type TimeEntry } from "../data/team";
 import { useApp } from "../lib/appContext";
-import { useOutbox } from "../lib/outbox";
+import { outboxRemove, useOutbox } from "../lib/outbox";
 import { useAsync } from "../lib/useAsync";
 import { addDays, editableDate, fmtDay, fmtHours, isoDate, isoWeek, placeOf, summarize, weekStart, workMinutes } from "../lib/time";
-import { ErrorBox, Loading, Sheet } from "./ui";
+import { ErrorBox, Loading, SecondaryButton, Sheet } from "./ui";
 import { TimeEntrySheet } from "./TimeEntrySheet";
 
 /** Einträge aus dem Ausgang (noch nicht gesendet) wie normale Einträge darstellen. */
@@ -45,6 +45,8 @@ export function MyTimesSheet({ me, jobs, onClose }: { me: Me; jobs: SharedJob[];
   const { version, refresh, toast } = useApp();
   const [monday, setMonday] = useState(() => weekStart(new Date()));
   const [edit, setEdit] = useState<{ entry?: TimeEntry; date?: string } | null>(null);
+  // Älter als 14 Tage oder noch nicht gesendet: nur ansehen und löschen
+  const [del, setDel] = useState<(TimeEntry & { queued?: boolean }) | null>(null);
   const from = isoDate(monday);
   const to = isoDate(addDays(monday, 6));
   const times = useAsync(() => team.times(from, to), [from, to, version]);
@@ -114,16 +116,28 @@ export function MyTimesSheet({ me, jobs, onClose }: { me: Me; jobs: SharedJob[];
               </div>
               <div className="flex flex-col gap-1.5">
                 {list.map((e) => (
-                  <EntryRow key={e.id} e={e} jobs={jobs} onClick={"queued" in e || !editableDate(e.workDate) ? undefined : () => setEdit({ entry: e })} />
+                  <EntryRow key={e.id} e={e} jobs={jobs} onClick={"queued" in e || !editableDate(e.workDate) ? () => setDel(e) : () => setEdit({ entry: e })} />
                 ))}
                 {!list.length && <div className="rounded-2xl border-2 border-dashed border-stone-200 p-3 text-sm text-stone-400">Nichts eingetragen</div>}
               </div>
             </section>
           );
         })}
-        <p className="px-1 text-sm text-stone-500">Ändern geht bis 14 Tage zurück. Ältere Fehler bitte dem Chef sagen.</p>
+        <p className="px-1 text-sm text-stone-500">Ändern geht bis 14 Tage zurück, löschen jederzeit. Zum Löschen den Eintrag antippen.</p>
       </div>
 
+      {del && (
+        <DeleteEntrySheet
+          entry={del}
+          jobs={jobs}
+          onClose={() => setDel(null)}
+          onDeleted={() => {
+            setDel(null);
+            toast("Eintrag gelöscht");
+            refresh();
+          }}
+        />
+      )}
       {edit && (
         <TimeEntrySheet
           jobs={jobs}
@@ -138,6 +152,68 @@ export function MyTimesSheet({ me, jobs, onClose }: { me: Me; jobs: SharedJob[];
           }}
         />
       )}
+    </Sheet>
+  );
+}
+
+/** Eintrag ansehen und löschen (älter als 14 Tage oder noch auf dem Handy). */
+function DeleteEntrySheet({
+  entry,
+  jobs,
+  onClose,
+  onDeleted,
+}: {
+  entry: TimeEntry & { queued?: boolean };
+  jobs: SharedJob[];
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const [confirm, setConfirm] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function remove() {
+    setBusy(true);
+    setError(null);
+    try {
+      if (entry.queued) await outboxRemove(entry.id);
+      else await team.deleteTime(entry.id);
+      onDeleted();
+    } catch (err) {
+      const m = err instanceof Error ? err.message : String(err);
+      setError(/Verbindung/.test(m) ? "Löschen geht nur mit Internet. Bitte später nochmal." : m);
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Sheet title={fmtDay(entry.workDate)} onClose={onClose}>
+      <div className="flex flex-col gap-3 pb-2">
+        <EntryRow e={entry} jobs={jobs} />
+        <p className="px-1 text-sm text-stone-500">
+          {entry.queued
+            ? "Dieser Eintrag ist noch auf dem Handy und wartet auf Internet."
+            : "Ändern und Nachtragen geht nur bis 14 Tage zurück. Falsch eingetragen? Am besten dem Chef Bescheid geben, er kann den Eintrag korrigieren. Oder hier löschen."}
+        </p>
+        {error && <div className="rounded-2xl bg-red-50 p-3 text-sm font-medium text-red-800">{error}</div>}
+        {confirm ? (
+          <div className="rounded-2xl bg-red-50 p-4">
+            <p className="font-bold text-red-900">Diesen Eintrag wirklich löschen?</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <SecondaryButton disabled={busy} onClick={() => setConfirm(false)}>
+                Abbrechen
+              </SecondaryButton>
+              <button disabled={busy} onClick={remove} className="press min-h-12 rounded-2xl bg-red-600 font-bold text-white disabled:opacity-50">
+                Löschen
+              </button>
+            </div>
+          </div>
+        ) : (
+          <SecondaryButton className="!text-red-700" onClick={() => setConfirm(true)}>
+            <Trash2 className="size-5" /> Eintrag löschen
+          </SecondaryButton>
+        )}
+      </div>
     </Sheet>
   );
 }

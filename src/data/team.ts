@@ -498,7 +498,8 @@ const supabaseSource: TeamSource = {
     requireOnline();
     const { data, error } = await sb().from("time_entries").delete().eq("id", id).select("id");
     if (error) fail(error);
-    if (!data?.length) throw new Error("Dieser Eintrag kann nicht mehr gelöscht werden (älter als 14 Tage).");
+    if (!data?.length)
+      throw new Error("Löschen hat nicht geklappt. Ist der Nachtrag 006 in Supabase eingespielt? Sonst bitte den Chef fragen.");
   },
 };
 

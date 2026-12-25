@@ -77,16 +77,14 @@ export function OutboxBar() {
           <li key={it.id} className="rounded-xl bg-white/70 px-3 py-2 text-sm">
             <div className="flex items-center gap-2">
               <span className="min-w-0 flex-1 truncate font-semibold">{describe(it)}</span>
-              {it.error && (
-                <button aria-label="Entfernen" onClick={() => setConfirm(it.id)} className="press grid size-9 place-items-center rounded-lg text-red-700">
-                  <Trash2 className="size-4" />
-                </button>
-              )}
+              <button aria-label="Entfernen" onClick={() => setConfirm(it.id)} className="press grid size-9 shrink-0 place-items-center rounded-lg text-red-700">
+                <Trash2 className="size-4" />
+              </button>
             </div>
             {it.error && <div className="mt-0.5 font-medium text-red-700">Nicht gesendet: {it.error}</div>}
             {confirm === it.id && (
               <div className="mt-2 flex items-center gap-2">
-                <span className="flex-1 font-bold text-red-900">Wirklich entfernen? Er wird dann nicht gesendet.</span>
+                <span className="flex-1 font-bold text-red-900">Wirklich löschen? Er wird dann nicht gesendet.</span>
                 <button onClick={() => setConfirm(null)} className="press min-h-10 rounded-lg px-2 font-bold text-stone-600">
                   Nein
                 </button>
@@ -97,7 +95,7 @@ export function OutboxBar() {
                   }}
                   className="press min-h-10 rounded-lg bg-red-600 px-3 font-bold text-white"
                 >
-                  Entfernen
+                  Löschen
                 </button>
               </div>
             )}
